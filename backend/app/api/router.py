@@ -18,6 +18,7 @@ from app.api.v1 import (
     notifications,
     organizations,
     pipeline,
+    privacy,
     public_jobs,
     resume_parsing,
     resumes,
@@ -44,3 +45,4 @@ api_router.include_router(notifications.router)
 api_router.include_router(analytics.router)
 api_router.include_router(notes.router)
 api_router.include_router(audit.router)
+api_router.include_router(privacy.router)
