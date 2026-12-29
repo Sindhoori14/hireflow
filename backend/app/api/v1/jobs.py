@@ -151,3 +151,42 @@ def get_job_metadata() -> dict[str, object]:
         "employment_types": EMPLOYMENT_TYPES,
         "experience_levels": EXPERIENCE_LEVELS,
     }
+
+
+@router.post("/{job_id}/publish", response_model=JobResponse)
+def publish_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can publish jobs")
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    verify_org_membership(job.organization_id, current_user, db)
+    if job.status == "archived":
+        raise AppError("Archived jobs cannot be published", code="invalid_transition")
+    job.status = "published"
+    job.published_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.post("/{job_id}/unpublish", response_model=JobResponse)
+def unpublish_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can unpublish jobs")
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    verify_org_membership(job.organization_id, current_user, db)
+    job.status = "draft"
+    db.commit()
+    db.refresh(job)
+    return job
