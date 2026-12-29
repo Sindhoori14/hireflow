@@ -1,0 +1,54 @@
+"""Recruitment pipeline endpoints: shortlist, reject, Kanban board, timeline."""
+
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, verify_org_membership
+from app.core.errors import ForbiddenError, NotFoundError
+from app.db.session import get_db
+from app.models import (
+    Application,
+    ApplicationStatusHistory,
+    InternalNote,
+    Interview,
+    Job,
+    User,
+)
+from app.schemas.pipeline import RejectRequest, ShortlistRequest
+
+router = APIRouter(tags=["pipeline"])
+
+PIPELINE_STAGES = ["applied", "screening", "shortlisted", "interview", "offer", "hired", "rejected"]
+
+
+@router.post("/applications/{application_id}/shortlist")
+def shortlist_application(
+    application_id: str,
+    payload: ShortlistRequest = ShortlistRequest(),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can shortlist candidates")
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    verify_org_membership(app_record.organization_id, current_user, db)
+
+    prev = app_record.status
+    app_record.status = "shortlisted"
+    app_record.shortlisted_at = datetime.now(timezone.utc)
+    db.add(
+        ApplicationStatusHistory(
+            application_id=app_record.id,
+            from_status=prev,
+            to_status="shortlisted",
+            changed_by_id=current_user.id,
+            reason=payload.reason,
+        )
+    )
+    db.commit()
+    return {"id": app_record.id, "status": app_record.status}
