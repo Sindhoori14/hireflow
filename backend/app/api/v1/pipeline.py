@@ -110,3 +110,27 @@ def get_job_pipeline_board(
             }
         )
     return {"job_id": job.id, "job_title": job.title, "stages": columns, "total": len(apps)}
+
+
+@router.get("/applications/{application_id}/timeline")
+def get_application_timeline(
+    application_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    if current_user.role == "candidate":
+        raise ForbiddenError("Staff access required for internal timeline")
+    verify_org_membership(app_record.organization_id, current_user, db)
+
+    events: list[dict[str, Any]] = []
+    for h in db.query(ApplicationStatusHistory).filter(ApplicationStatusHistory.application_id == app_record.id).all():
+        events.append({"type": "status_change", "timestamp": h.created_at.isoformat(), "summary": f"{h.from_status or 'new'} -> {h.to_status}", "details": h.reason})
+    for iv in db.query(Interview).filter(Interview.application_id == app_record.id).all():
+        events.append({"type": "interview", "timestamp": iv.scheduled_at.isoformat(), "summary": f"Interview: {iv.title} ({iv.interview_type})", "details": iv.status})
+    for note in db.query(InternalNote).filter(InternalNote.application_id == app_record.id).all():
+        events.append({"type": "note", "timestamp": note.created_at.isoformat(), "summary": "Internal note added", "details": note.content})
+    events.sort(key=lambda e: e["timestamp"], reverse=True)
+    return {"application_id": app_record.id, "events": events}
