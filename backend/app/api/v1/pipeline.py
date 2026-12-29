@@ -82,3 +82,31 @@ def reject_application(
     )
     db.commit()
     return {"id": app_record.id, "status": app_record.status, "reason": payload.reason}
+
+
+@router.get("/jobs/{job_id}/pipeline")
+def get_job_pipeline_board(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    if current_user.role == "candidate":
+        raise ForbiddenError("Staff access required")
+    verify_org_membership(job.organization_id, current_user, db)
+
+    apps = db.query(Application).filter(Application.job_id == job.id).all()
+    columns: dict[str, list[dict[str, Any]]] = {stage: [] for stage in PIPELINE_STAGES}
+    for app_record in apps:
+        col = app_record.status if app_record.status in columns else "applied"
+        columns[col].append(
+            {
+                "application_id": app_record.id,
+                "candidate_profile_id": app_record.candidate_profile_id,
+                "status": app_record.status,
+                "created_at": app_record.created_at.isoformat(),
+            }
+        )
+    return {"job_id": job.id, "job_title": job.title, "stages": columns, "total": len(apps)}
