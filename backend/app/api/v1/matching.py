@@ -119,3 +119,37 @@ def run_match_for_application(
         "explanation": res.explanation,
         "limitations": res.limitations,
     }
+
+
+@router.get("/jobs/{job_id}/ranked-candidates")
+def rank_candidates_for_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    if current_user.role == "candidate":
+        raise ForbiddenError("Recruiter or hiring manager access required")
+    verify_org_membership(job.organization_id, current_user, db)
+
+    apps = db.query(Application).filter(Application.job_id == job.id).all()
+    ranked: list[dict[str, Any]] = []
+    for app_record in apps:
+        res = db.query(MatchResult).filter(MatchResult.application_id == app_record.id).first()
+        if not res:
+            res = _compute_and_store_match(app_record, db)
+        ranked.append(
+            {
+                "application_id": app_record.id,
+                "candidate_profile_id": app_record.candidate_profile_id,
+                "status": app_record.status,
+                "overall_score": res.overall_score,
+                "required_skill_score": res.required_skill_score,
+                "missing_required_skills": res.missing_required_skills,
+                "explanation": res.explanation,
+            }
+        )
+    ranked.sort(key=lambda x: x["overall_score"], reverse=True)
+    return ranked
