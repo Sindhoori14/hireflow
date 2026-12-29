@@ -149,3 +149,34 @@ def submit_interview_feedback(
     db.commit()
     db.refresh(fb)
     return fb
+
+
+@router.get("/{interview_id}/scorecard")
+def get_interview_scorecard(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role == "candidate":
+        raise ForbiddenError("Candidates cannot view internal scorecards")
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise NotFoundError("Interview")
+    verify_org_membership(interview.organization_id, current_user, db)
+
+    rows = db.query(InterviewFeedback).filter(InterviewFeedback.interview_id == interview.id).all()
+    count = len(rows)
+    if count == 0:
+        return {"interview_id": interview.id, "responses": 0, "averages": None, "feedback": []}
+    averages = {
+        "overall_rating": round(sum(r.overall_rating for r in rows) / count, 2),
+        "technical_score": round(sum(r.technical_score for r in rows) / count, 2),
+        "communication_score": round(sum(r.communication_score for r in rows) / count, 2),
+        "problem_solving_score": round(sum(r.problem_solving_score for r in rows) / count, 2),
+    }
+    return {
+        "interview_id": interview.id,
+        "responses": count,
+        "averages": averages,
+        "feedback": [InterviewFeedbackResponse.model_validate(r).model_dump() for r in rows],
+    }
