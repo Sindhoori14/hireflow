@@ -1,0 +1,42 @@
+name: PostgreSQL Integration CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  postgres-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hireflow
+          POSTGRES_PASSWORD: hireflow_ci_password
+          POSTGRES_DB: hireflow_ci
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Verify Alembic upgrade & downgrade on PostgreSQL 16
+        env:
+          DATABASE_URL: postgresql+psycopg://hireflow:hireflow_ci_password@localhost:5432/hireflow_ci
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
