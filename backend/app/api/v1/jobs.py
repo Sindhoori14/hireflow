@@ -190,3 +190,46 @@ def unpublish_job(
     db.commit()
     db.refresh(job)
     return job
+
+
+@router.get("", response_model=JobListResponse)
+def list_org_jobs(
+    q: str | None = Query(default=None, max_length=200),
+    status_filter: str | None = Query(default=None, alias="status"),
+    category: str | None = Query(default=None),
+    employment_type: str | None = Query(default=None),
+    sort_by: str = Query(default="created_at", pattern="^(created_at|title|status|published_at)$"),
+    sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JobListResponse:
+    import math
+
+    org_id = get_primary_org_id(current_user, db)
+    if not org_id:
+        return JobListResponse(items=[], total=0, page=page, page_size=page_size, pages=1)
+    query = db.query(Job).filter(Job.organization_id == org_id)
+    if q:
+        term = f"%{q.strip()}%"
+        query = query.filter(or_(Job.title.ilike(term), Job.description.ilike(term)))
+    if status_filter:
+        query = query.filter(Job.status == status_filter)
+    if category:
+        query = query.filter(Job.category == category)
+    if employment_type:
+        query = query.filter(Job.employment_type == employment_type)
+
+    total = query.count()
+    sort_col = getattr(Job, sort_by, Job.created_at)
+    order_fn = asc if sort_order == "asc" else desc
+    items = query.order_by(order_fn(sort_col)).offset((page - 1) * page_size).limit(page_size).all()
+    pages = max(1, math.ceil(total / page_size))
+    return JobListResponse(
+        items=[JobResponse.model_validate(j) for j in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=pages,
+    )
