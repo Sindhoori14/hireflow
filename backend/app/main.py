@@ -7,6 +7,8 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import RequestIDMiddleware, configure_logging
+from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.security_headers import SecurityHeadersMiddleware
 
 
 def create_app() -> FastAPI:
@@ -14,13 +16,16 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title=f"{settings.app_name} API",
-        version="0.1.0",
+        version="1.0.0",
         description="AI-Powered Recruitment and Applicant Tracking Platform",
         docs_url="/docs",
         redoc_url="/redoc",
     )
 
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIDMiddleware)
+    if settings.app_env != "test":
+        app.add_middleware(SlidingWindowRateLimiter)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -34,7 +39,7 @@ def create_app() -> FastAPI:
 
     @app.get("/", tags=["root"])
     def root() -> dict[str, str]:
-        return {"service": "hireflow-api", "version": "0.1.0", "status": "ok"}
+        return {"service": "hireflow-api", "version": "1.0.0", "status": "ok"}
 
     return app
 
