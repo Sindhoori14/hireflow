@@ -12,6 +12,7 @@ from app.api.v1 import (
     memberships,
     organizations,
     public_jobs,
+    resume_parsing,
     resumes,
     users,
 )
@@ -27,4 +28,5 @@ api_router.include_router(jobs.router)
 api_router.include_router(public_jobs.router)
 api_router.include_router(candidates.router)
 api_router.include_router(resumes.router)
+api_router.include_router(resume_parsing.router)
 api_router.include_router(applications.router)
