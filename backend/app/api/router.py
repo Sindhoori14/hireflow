@@ -13,6 +13,7 @@ from app.api.v1 import (
     jobs,
     matching,
     memberships,
+    notes,
     notifications,
     organizations,
     pipeline,
@@ -40,3 +41,4 @@ api_router.include_router(pipeline.router)
 api_router.include_router(interviews.router)
 api_router.include_router(notifications.router)
 api_router.include_router(analytics.router)
+api_router.include_router(notes.router)
