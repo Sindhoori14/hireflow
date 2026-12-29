@@ -9,6 +9,7 @@ from app.api.v1 import (
     candidates,
     health,
     jobs,
+    matching,
     memberships,
     organizations,
     public_jobs,
@@ -30,3 +31,4 @@ api_router.include_router(candidates.router)
 api_router.include_router(resumes.router)
 api_router.include_router(resume_parsing.router)
 api_router.include_router(applications.router)
+api_router.include_router(matching.router)
