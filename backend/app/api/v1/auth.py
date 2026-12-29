@@ -1,13 +1,16 @@
-"""Authentication endpoints: register, login, refresh, logout, password reset."""
+"""Authentication endpoints: register, login, refresh rotation, logout, password reset."""
 
 from datetime import datetime, timedelta, timezone
 import re
+import uuid
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.core.config import settings
-from app.core.errors import ConflictError, NotFoundError, UnauthorizedError
+from app.core.errors import ConflictError, UnauthorizedError
+from app.core.jwt import create_access_token
 from app.core.security import generate_secure_token, hash_password, hash_token, verify_password
 from app.db.session import get_db
 from app.models import CandidateProfile, Organization, OrganizationMembership, RefreshToken, User
@@ -27,6 +30,21 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def _slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug or "org"
+
+
+def _issue_token_pair(user: User, db: Session, family_id: str | None = None) -> tuple[str, str, RefreshToken]:
+    access_token = create_access_token(user.id, user.role)
+    raw_refresh = generate_secure_token(48)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+    db_token = RefreshToken(
+        user_id=user.id,
+        token_hash=hash_token(raw_refresh),
+        family_id=family_id or str(uuid.uuid4()),
+        expires_at=expires_at,
+    )
+    db.add(db_token)
+    db.flush()
+    return access_token, raw_refresh, db_token
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -63,3 +81,82 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
+        raise UnauthorizedError("Invalid email or password")
+
+    access_token, raw_refresh, _ = _issue_token_pair(user, db)
+    db.commit()
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=raw_refresh,
+        expires_in=settings.access_token_expire_minutes * 60,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/refresh", response_model=TokenResponse)
+def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    token_hash = hash_token(payload.refresh_token)
+    existing = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
+    if not existing:
+        raise UnauthorizedError("Invalid refresh token")
+
+    now = datetime.now(timezone.utc)
+    if existing.revoked_at is not None:
+        # Reuse detected: revoke entire token family
+        db.query(RefreshToken).filter(
+            RefreshToken.family_id == existing.family_id,
+            RefreshToken.revoked_at.is_(None),
+        ).update({"revoked_at": now})
+        db.commit()
+        raise UnauthorizedError("Refresh token reuse detected; session revoked")
+
+    expires = existing.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if expires < now:
+        existing.revoked_at = now
+        db.commit()
+        raise UnauthorizedError("Refresh token has expired")
+
+    user = db.query(User).filter(User.id == existing.user_id, User.is_active.is_(True)).first()
+    if not user:
+        raise UnauthorizedError("User not found or inactive")
+
+    access_token, raw_refresh, new_db_token = _issue_token_pair(user, db, family_id=existing.family_id)
+    existing.revoked_at = now
+    existing.replaced_by_id = new_db_token.id
+    db.commit()
+
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=raw_refresh,
+        expires_in=settings.access_token_expire_minutes * 60,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    payload: RefreshRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    now = datetime.now(timezone.utc)
+    if payload:
+        token_hash = hash_token(payload.refresh_token)
+        db.query(RefreshToken).filter(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.user_id == current_user.id,
+        ).update({"revoked_at": now})
+    else:
+        db.query(RefreshToken).filter(
+            RefreshToken.user_id == current_user.id,
+            RefreshToken.revoked_at.is_(None),
+        ).update({"revoked_at": now})
+    db.commit()
