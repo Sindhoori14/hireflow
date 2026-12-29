@@ -97,3 +97,43 @@ def list_my_applications(
         .order_by(Application.created_at.desc())
         .all()
     )
+
+
+@router.patch("/{application_id}/status", response_model=ApplicationResponse)
+def update_application_status(
+    application_id: str,
+    payload: ApplicationStatusUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Application:
+    if payload.status not in ALLOWED_STATUSES:
+        raise AppError(f"Unsupported status '{payload.status}'", code="invalid_status")
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    verify_org_membership(app_record.organization_id, current_user, db)
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can change application status")
+
+    previous = app_record.status
+    app_record.status = payload.status
+    now = datetime.now(timezone.utc)
+    if payload.status == "shortlisted":
+        app_record.shortlisted_at = now
+    elif payload.status == "hired":
+        app_record.hired_at = now
+    elif payload.status == "rejected":
+        app_record.rejection_reason = payload.reason
+
+    db.add(
+        ApplicationStatusHistory(
+            application_id=app_record.id,
+            from_status=previous,
+            to_status=payload.status,
+            changed_by_id=current_user.id,
+            reason=payload.reason,
+        )
+    )
+    db.commit()
+    db.refresh(app_record)
+    return app_record
