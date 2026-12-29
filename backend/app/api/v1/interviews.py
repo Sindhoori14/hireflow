@@ -113,3 +113,39 @@ def assign_interviewer(
     db.add(InterviewerAssignment(interview_id=interview.id, interviewer_id=payload.interviewer_id))
     db.commit()
     return {"interview_id": interview.id, "interviewer_id": payload.interviewer_id}
+
+
+@router.post("/{interview_id}/feedback", response_model=InterviewFeedbackResponse, status_code=status.HTTP_201_CREATED)
+def submit_interview_feedback(
+    interview_id: str,
+    payload: InterviewFeedbackCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> InterviewFeedback:
+    if current_user.role == "candidate":
+        raise ForbiddenError("Candidates cannot submit interview feedback")
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise NotFoundError("Interview")
+    verify_org_membership(interview.organization_id, current_user, db)
+
+    existing = (
+        db.query(InterviewFeedback)
+        .filter(
+            InterviewFeedback.interview_id == interview.id,
+            InterviewFeedback.interviewer_id == current_user.id,
+        )
+        .first()
+    )
+    if existing:
+        raise ConflictError("You have already submitted feedback for this interview")
+
+    fb = InterviewFeedback(
+        interview_id=interview.id,
+        interviewer_id=current_user.id,
+        **payload.model_dump(),
+    )
+    db.add(fb)
+    db.commit()
+    db.refresh(fb)
+    return fb
