@@ -1,0 +1,87 @@
+"""Interview scheduling, interviewer assignment, and structured feedback endpoints."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, verify_org_membership
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.db.session import get_db
+from app.models import (
+    Application,
+    CandidateProfile,
+    Interview,
+    InterviewFeedback,
+    InterviewerAssignment,
+    User,
+)
+from app.schemas.pipeline import (
+    InterviewCreate,
+    InterviewFeedbackCreate,
+    InterviewFeedbackResponse,
+    InterviewResponse,
+    InterviewerAssignRequest,
+)
+
+router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+
+@router.post("", response_model=InterviewResponse, status_code=status.HTTP_201_CREATED)
+def schedule_interview(
+    payload: InterviewCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Interview:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can schedule interviews")
+    app_record = db.query(Application).filter(Application.id == payload.application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    verify_org_membership(app_record.organization_id, current_user, db)
+
+    interview = Interview(
+        organization_id=app_record.organization_id,
+        application_id=app_record.id,
+        title=payload.title.strip(),
+        interview_type=payload.interview_type,
+        scheduled_at=payload.scheduled_at,
+        duration_minutes=payload.duration_minutes,
+        meeting_link=payload.meeting_link,
+        location=payload.location,
+        status="scheduled",
+    )
+    db.add(interview)
+    db.flush()
+    for uid in set(payload.interviewer_ids):
+        db.add(InterviewerAssignment(interview_id=interview.id, interviewer_id=uid))
+    if app_record.status in {"applied", "screening", "shortlisted"}:
+        app_record.status = "interview"
+    db.commit()
+    db.refresh(interview)
+    return interview
+
+
+@router.get("/mine", response_model=list[InterviewResponse])
+def list_my_interviews(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[Interview]:
+    if current_user.role == "candidate":
+        profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == current_user.id).first()
+        if not profile:
+            return []
+        return (
+            db.query(Interview)
+            .join(Application, Application.id == Interview.application_id)
+            .filter(Application.candidate_profile_id == profile.id)
+            .order_by(Interview.scheduled_at.asc())
+            .all()
+        )
+    return (
+        db.query(Interview)
+        .join(InterviewerAssignment, InterviewerAssignment.interview_id == Interview.id)
+        .filter(InterviewerAssignment.interviewer_id == current_user.id)
+        .order_by(Interview.scheduled_at.asc())
+        .all()
+    )

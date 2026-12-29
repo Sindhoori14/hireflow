@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth_reset,
     candidates,
     health,
+    interviews,
     jobs,
     matching,
     memberships,
@@ -34,3 +35,4 @@ api_router.include_router(resume_parsing.router)
 api_router.include_router(applications.router)
 api_router.include_router(matching.router)
 api_router.include_router(pipeline.router)
+api_router.include_router(interviews.router)
