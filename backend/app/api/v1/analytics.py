@@ -80,3 +80,34 @@ def get_time_to_hire_metrics(
         return {"average_days": None, "hired_count": 0}
     deltas = [(a.hired_at - a.created_at).total_seconds() / 86400.0 for a in hired if a.hired_at]
     return {"average_days": round(sum(deltas) / len(deltas), 1), "hired_count": len(deltas)}
+
+
+@router.get("/export/applications.csv")
+def export_applications_csv(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can export CSV reports")
+    org_id = get_primary_org_id(current_user, db)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["application_id", "job_id", "candidate_profile_id", "status", "match_score", "created_at"])
+    if org_id:
+        apps = db.query(Application).filter(Application.organization_id == org_id).all()
+        for a in apps:
+            mr = db.query(MatchResult).filter(MatchResult.application_id == a.id).first()
+            writer.writerow([
+                _safe_csv_cell(a.id),
+                _safe_csv_cell(a.job_id),
+                _safe_csv_cell(a.candidate_profile_id),
+                _safe_csv_cell(a.status),
+                _safe_csv_cell(mr.overall_score if mr else ""),
+                _safe_csv_cell(a.created_at.isoformat()),
+            ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="hireflow_applications.csv"'},
+    )
