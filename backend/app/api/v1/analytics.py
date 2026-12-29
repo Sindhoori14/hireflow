@@ -1,0 +1,43 @@
+"""Recruiter dashboard, hiring funnel, time-to-hire analytics, and CSV export."""
+
+import csv
+import io
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, get_primary_org_id
+from app.core.errors import ForbiddenError
+from app.db.session import get_db
+from app.models import Application, Interview, Job, MatchResult, User
+
+router = APIRouter(prefix="/analytics", tags=["analytics"])
+
+
+def _safe_csv_cell(value: object) -> str:
+    """Neutralize CSV formula injection (CWE-1236)."""
+    text = "" if value is None else str(value)
+    if text and text[0] in {"=", "+", "-", "@", "\t", "\r"}:
+        return "'" + text
+    return text
+
+
+@router.get("/dashboard")
+def get_recruiter_dashboard(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role not in {"admin", "recruiter", "hiring_manager"}:
+        raise ForbiddenError("Staff access required")
+    org_id = get_primary_org_id(current_user, db)
+    if not org_id:
+        return {"open_jobs": 0, "total_applications": 0, "shortlisted": 0, "scheduled_interviews": 0, "hires": 0}
+    return {
+        "open_jobs": db.query(Job).filter(Job.organization_id == org_id, Job.status == "published").count(),
+        "total_applications": db.query(Application).filter(Application.organization_id == org_id).count(),
+        "shortlisted": db.query(Application).filter(Application.organization_id == org_id, Application.status == "shortlisted").count(),
+        "scheduled_interviews": db.query(Interview).filter(Interview.organization_id == org_id, Interview.status == "scheduled").count(),
+        "hires": db.query(Application).filter(Application.organization_id == org_id, Application.status == "hired").count(),
+    }
