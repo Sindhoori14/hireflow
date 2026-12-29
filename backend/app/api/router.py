@@ -12,6 +12,7 @@ from app.api.v1 import (
     matching,
     memberships,
     organizations,
+    pipeline,
     public_jobs,
     resume_parsing,
     resumes,
@@ -32,3 +33,4 @@ api_router.include_router(resumes.router)
 api_router.include_router(resume_parsing.router)
 api_router.include_router(applications.router)
 api_router.include_router(matching.router)
+api_router.include_router(pipeline.router)
