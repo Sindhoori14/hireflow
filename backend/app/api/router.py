@@ -2,7 +2,17 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, auth_reset, health, jobs, memberships, organizations, public_jobs, users
+from app.api.v1 import (
+    auth,
+    auth_reset,
+    candidates,
+    health,
+    jobs,
+    memberships,
+    organizations,
+    public_jobs,
+    users,
+)
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
@@ -13,3 +23,4 @@ api_router.include_router(organizations.router)
 api_router.include_router(memberships.router)
 api_router.include_router(jobs.router)
 api_router.include_router(public_jobs.router)
+api_router.include_router(candidates.router)
