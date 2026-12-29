@@ -52,3 +52,33 @@ def shortlist_application(
     )
     db.commit()
     return {"id": app_record.id, "status": app_record.status}
+
+
+@router.post("/applications/{application_id}/reject")
+def reject_application(
+    application_id: str,
+    payload: RejectRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can reject candidates")
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    verify_org_membership(app_record.organization_id, current_user, db)
+
+    prev = app_record.status
+    app_record.status = "rejected"
+    app_record.rejection_reason = payload.reason
+    db.add(
+        ApplicationStatusHistory(
+            application_id=app_record.id,
+            from_status=prev,
+            to_status="rejected",
+            changed_by_id=current_user.id,
+            reason=payload.reason,
+        )
+    )
+    db.commit()
+    return {"id": app_record.id, "status": app_record.status, "reason": payload.reason}
