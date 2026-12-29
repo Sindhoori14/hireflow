@@ -140,3 +140,14 @@ def archive_job(
     db.commit()
     db.refresh(job)
     return job
+
+
+@router.get("/meta/options")
+def get_job_metadata() -> dict[str, object]:
+    from app.schemas.job_metadata import EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, JOB_CATEGORIES
+
+    return {
+        "categories": JOB_CATEGORIES,
+        "employment_types": EMPLOYMENT_TYPES,
+        "experience_levels": EXPERIENCE_LEVELS,
+    }
