@@ -61,3 +61,40 @@ def update_my_candidate_profile(
     db.commit()
     db.refresh(profile)
     return profile
+
+
+@router.get("", response_model=list[CandidateProfileResponse])
+def search_org_candidates(
+    q: str | None = Query(default=None, max_length=200),
+    location: str | None = Query(default=None, max_length=200),
+    min_years: float | None = Query(default=None, ge=0.0),
+    skill: str | None = Query(default=None, max_length=120),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[CandidateProfile]:
+    if current_user.role not in {"admin", "recruiter", "hiring_manager"}:
+        raise ForbiddenError("Only hiring team members can search candidates")
+    org_ids = get_user_org_ids(current_user, db)
+    if not org_ids:
+        return []
+    query = (
+        db.query(CandidateProfile)
+        .join(Application, Application.candidate_profile_id == CandidateProfile.id)
+        .filter(Application.organization_id.in_(org_ids))
+        .distinct()
+    )
+    if q:
+        term = f"%{q.strip()}%"
+        query = query.filter(or_(CandidateProfile.headline.ilike(term), CandidateProfile.summary.ilike(term)))
+    if location:
+        query = query.filter(CandidateProfile.location.ilike(f"%{location.strip()}%"))
+    if min_years is not None:
+        query = query.filter(CandidateProfile.years_experience >= min_years)
+    if skill:
+        norm = skill.strip().lower()
+        query = (
+            query.join(CandidateSkill, CandidateSkill.candidate_profile_id == CandidateProfile.id)
+            .join(Skill, Skill.id == CandidateSkill.skill_id)
+            .filter(Skill.normalized_name == norm)
+        )
+    return query.all()
