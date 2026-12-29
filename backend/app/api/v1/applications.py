@@ -137,3 +137,26 @@ def update_application_status(
     db.commit()
     db.refresh(app_record)
     return app_record
+
+
+@router.get("/{application_id}/history", response_model=list[ApplicationHistoryItem])
+def get_application_history(
+    application_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ApplicationStatusHistory]:
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    if current_user.role == "candidate":
+        profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == current_user.id).first()
+        if not profile or app_record.candidate_profile_id != profile.id:
+            raise ForbiddenError("Not authorized to view this application history")
+    else:
+        verify_org_membership(app_record.organization_id, current_user, db)
+    return (
+        db.query(ApplicationStatusHistory)
+        .filter(ApplicationStatusHistory.application_id == app_record.id)
+        .order_by(ApplicationStatusHistory.created_at.asc())
+        .all()
+    )
