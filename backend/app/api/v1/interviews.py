@@ -85,3 +85,31 @@ def list_my_interviews(
         .order_by(Interview.scheduled_at.asc())
         .all()
     )
+
+
+@router.post("/{interview_id}/interviewers", status_code=status.HTTP_201_CREATED)
+def assign_interviewer(
+    interview_id: str,
+    payload: InterviewerAssignRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can assign interviewers")
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise NotFoundError("Interview")
+    verify_org_membership(interview.organization_id, current_user, db)
+    existing = (
+        db.query(InterviewerAssignment)
+        .filter(
+            InterviewerAssignment.interview_id == interview.id,
+            InterviewerAssignment.interviewer_id == payload.interviewer_id,
+        )
+        .first()
+    )
+    if existing:
+        raise ConflictError("Interviewer is already assigned")
+    db.add(InterviewerAssignment(interview_id=interview.id, interviewer_id=payload.interviewer_id))
+    db.commit()
+    return {"interview_id": interview.id, "interviewer_id": payload.interviewer_id}
