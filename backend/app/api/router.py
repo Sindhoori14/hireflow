@@ -12,6 +12,7 @@ from app.api.v1 import (
     jobs,
     matching,
     memberships,
+    notifications,
     organizations,
     pipeline,
     public_jobs,
@@ -36,3 +37,4 @@ api_router.include_router(applications.router)
 api_router.include_router(matching.router)
 api_router.include_router(pipeline.router)
 api_router.include_router(interviews.router)
+api_router.include_router(notifications.router)
