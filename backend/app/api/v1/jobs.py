@@ -76,3 +76,67 @@ def create_job(
     db.commit()
     db.refresh(job)
     return job
+
+
+@router.get("/{job_id}", response_model=JobResponse)
+def get_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    if current_user.role != "candidate":
+        verify_org_membership(job.organization_id, current_user, db)
+    elif job.status != "published":
+        raise NotFoundError("Job")
+    return job
+
+
+@router.patch("/{job_id}", response_model=JobResponse)
+def update_job(
+    job_id: str,
+    payload: JobUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can edit jobs")
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    verify_org_membership(job.organization_id, current_user, db)
+
+    data = payload.model_dump(exclude_unset=True)
+    skills = data.pop("skills", None)
+    for field, value in data.items():
+        if field == "title" and value:
+            job.slug = _slugify(value)
+        setattr(job, field, value)
+    if job.salary_min is not None and job.salary_max is not None and job.salary_min > job.salary_max:
+        raise AppError("salary_min cannot exceed salary_max", code="invalid_salary_range")
+    if skills is not None:
+        _sync_job_skills(job, [JobSkillInput(**s) for s in skills], db)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.post("/{job_id}/archive", response_model=JobResponse)
+def archive_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can archive jobs")
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise NotFoundError("Job")
+    verify_org_membership(job.organization_id, current_user, db)
+    job.status = "archived"
+    job.archived_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(job)
+    return job
