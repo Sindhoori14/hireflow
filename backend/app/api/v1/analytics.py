@@ -41,3 +41,21 @@ def get_recruiter_dashboard(
         "scheduled_interviews": db.query(Interview).filter(Interview.organization_id == org_id, Interview.status == "scheduled").count(),
         "hires": db.query(Application).filter(Application.organization_id == org_id, Application.status == "hired").count(),
     }
+
+
+@router.get("/funnel")
+def get_hiring_funnel(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role not in {"admin", "recruiter", "hiring_manager"}:
+        raise ForbiddenError("Staff access required")
+    org_id = get_primary_org_id(current_user, db)
+    stages = ["applied", "screening", "shortlisted", "interview", "offer", "hired", "rejected"]
+    if not org_id:
+        return {"stages": {s: 0 for s in stages}}
+    counts = {
+        s: db.query(Application).filter(Application.organization_id == org_id, Application.status == s).count()
+        for s in stages
+    }
+    return {"stages": counts, "total": sum(counts.values())}
