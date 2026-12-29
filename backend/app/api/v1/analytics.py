@@ -59,3 +59,24 @@ def get_hiring_funnel(
         for s in stages
     }
     return {"stages": counts, "total": sum(counts.values())}
+
+
+@router.get("/time-to-hire")
+def get_time_to_hire_metrics(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if current_user.role not in {"admin", "recruiter", "hiring_manager"}:
+        raise ForbiddenError("Staff access required")
+    org_id = get_primary_org_id(current_user, db)
+    if not org_id:
+        return {"average_days": None, "hired_count": 0}
+    hired = (
+        db.query(Application)
+        .filter(Application.organization_id == org_id, Application.status == "hired", Application.hired_at.isnot(None))
+        .all()
+    )
+    if not hired:
+        return {"average_days": None, "hired_count": 0}
+    deltas = [(a.hired_at - a.created_at).total_seconds() / 86400.0 for a in hired if a.hired_at]
+    return {"average_days": round(sum(deltas) / len(deltas), 1), "hired_count": len(deltas)}
