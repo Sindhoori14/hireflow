@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    applications,
     auth,
     auth_reset,
     candidates,
@@ -26,3 +27,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(public_jobs.router)
 api_router.include_router(candidates.router)
 api_router.include_router(resumes.router)
+api_router.include_router(applications.router)
