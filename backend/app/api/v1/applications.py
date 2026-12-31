@@ -2,11 +2,11 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, verify_org_membership
-from app.core.errors import AppError, ConflictError, ForbiddenError, NotFoundError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import Application, ApplicationStatusHistory, CandidateProfile, Job, Resume, User
 from app.schemas.candidate import (
@@ -15,19 +15,13 @@ from app.schemas.candidate import (
     ApplicationResponse,
     ApplicationStatusUpdate,
 )
+from app.services.application_lifecycle import (
+    ALLOWED_STATUSES,
+    TERMINAL_STATUSES,
+    transition_application_status,
+)
 
 router = APIRouter(prefix="/applications", tags=["applications"])
-
-ALLOWED_STATUSES = {
-    "applied",
-    "screening",
-    "shortlisted",
-    "interview",
-    "offer",
-    "hired",
-    "rejected",
-    "withdrawn",
-}
 
 
 @router.post("", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
@@ -85,6 +79,8 @@ def submit_application(
 
 @router.get("/mine", response_model=list[ApplicationResponse])
 def list_my_applications(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Application]:
@@ -95,6 +91,8 @@ def list_my_applications(
         db.query(Application)
         .filter(Application.candidate_profile_id == profile.id)
         .order_by(Application.created_at.desc())
+        .offset(skip)
+        .limit(limit)
         .all()
     )
 
@@ -106,8 +104,6 @@ def update_application_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Application:
-    if payload.status not in ALLOWED_STATUSES:
-        raise AppError(f"Unsupported status '{payload.status}'", code="invalid_status")
     app_record = db.query(Application).filter(Application.id == application_id).first()
     if not app_record:
         raise NotFoundError("Application")
@@ -115,24 +111,43 @@ def update_application_status(
     if current_user.role not in {"admin", "recruiter"}:
         raise ForbiddenError("Only admins and recruiters can change application status")
 
-    previous = app_record.status
-    app_record.status = payload.status
-    now = datetime.now(timezone.utc)
-    if payload.status == "shortlisted":
-        app_record.shortlisted_at = now
-    elif payload.status == "hired":
-        app_record.hired_at = now
-    elif payload.status == "rejected":
-        app_record.rejection_reason = payload.reason
+    transition_application_status(
+        db,
+        app_record,
+        payload.status,
+        changed_by_id=current_user.id,
+        reason=payload.reason,
+        allow_noop=False,
+    )
+    db.commit()
+    db.refresh(app_record)
+    return app_record
 
-    db.add(
-        ApplicationStatusHistory(
-            application_id=app_record.id,
-            from_status=previous,
-            to_status=payload.status,
-            changed_by_id=current_user.id,
-            reason=payload.reason,
-        )
+
+@router.post("/{application_id}/withdraw", response_model=ApplicationResponse)
+def withdraw_application(
+    application_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Application:
+    """Allow a candidate to withdraw their own active application."""
+    profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == current_user.id).first()
+    if not profile:
+        raise ForbiddenError("Candidate profile required to withdraw application")
+    app_record = db.query(Application).filter(Application.id == application_id).first()
+    if not app_record:
+        raise NotFoundError("Application")
+    if app_record.candidate_profile_id != profile.id:
+        raise ForbiddenError("You can only withdraw your own application")
+    if app_record.status in TERMINAL_STATUSES:
+        raise ConflictError(f"Cannot withdraw an application that is already '{app_record.status}'")
+    transition_application_status(
+        db,
+        app_record,
+        "withdrawn",
+        changed_by_id=current_user.id,
+        reason="Candidate withdrew application",
+        allow_noop=False,
     )
     db.commit()
     db.refresh(app_record)

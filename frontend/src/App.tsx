@@ -2,6 +2,10 @@ import { Routes, Route, Link } from 'react-router-dom';
 import { Briefcase, Sparkles, ShieldCheck } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { JobsPage } from './pages/JobsPage';
+import { JobDetailPage } from './pages/JobDetailPage';
+import { MyApplicationsPage } from './pages/MyApplicationsPage';
+import { PipelineBoardPage } from './pages/PipelineBoardPage';
+import { AnalyticsDashboardPage } from './pages/AnalyticsDashboardPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { DashboardPage } from './pages/DashboardPage';
 
@@ -56,6 +60,10 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/jobs" element={<JobsPage />} />
+        <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+        <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
+        <Route path="/applications" element={<MyApplicationsPage />} />
+        <Route path="/analytics" element={<AnalyticsDashboardPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />

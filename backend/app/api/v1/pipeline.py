@@ -18,6 +18,7 @@ from app.models import (
     User,
 )
 from app.schemas.pipeline import RejectRequest, ShortlistRequest
+from app.services.application_lifecycle import transition_application_status
 
 router = APIRouter(tags=["pipeline"])
 
@@ -38,17 +39,13 @@ def shortlist_application(
         raise NotFoundError("Application")
     verify_org_membership(app_record.organization_id, current_user, db)
 
-    prev = app_record.status
-    app_record.status = "shortlisted"
-    app_record.shortlisted_at = datetime.now(timezone.utc)
-    db.add(
-        ApplicationStatusHistory(
-            application_id=app_record.id,
-            from_status=prev,
-            to_status="shortlisted",
-            changed_by_id=current_user.id,
-            reason=payload.reason,
-        )
+    transition_application_status(
+        db,
+        app_record,
+        "shortlisted",
+        changed_by_id=current_user.id,
+        reason=payload.reason,
+        allow_noop=False,
     )
     db.commit()
     return {"id": app_record.id, "status": app_record.status}
@@ -68,17 +65,13 @@ def reject_application(
         raise NotFoundError("Application")
     verify_org_membership(app_record.organization_id, current_user, db)
 
-    prev = app_record.status
-    app_record.status = "rejected"
-    app_record.rejection_reason = payload.reason
-    db.add(
-        ApplicationStatusHistory(
-            application_id=app_record.id,
-            from_status=prev,
-            to_status="rejected",
-            changed_by_id=current_user.id,
-            reason=payload.reason,
-        )
+    transition_application_status(
+        db,
+        app_record,
+        "rejected",
+        changed_by_id=current_user.id,
+        reason=payload.reason,
+        allow_noop=False,
     )
     db.commit()
     return {"id": app_record.id, "status": app_record.status, "reason": payload.reason}

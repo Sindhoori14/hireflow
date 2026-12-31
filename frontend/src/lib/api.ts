@@ -11,6 +11,7 @@ export interface JobItem {
   id: string;
   title: string;
   description: string;
+  requirements?: string;
   category: string;
   employment_type: string;
   experience_level: string;
@@ -19,11 +20,48 @@ export interface JobItem {
   salary_min: number | null;
   salary_max: number | null;
   currency: string;
+  min_years_experience?: number;
   status: string;
 }
 
+export interface ApplicationItem {
+  id: string;
+  job_id: string;
+  status: string;
+  cover_letter: string | null;
+  rejection_reason: string | null;
+  created_at: string;
+}
+
+export interface ApplicationHistoryItem {
+  id: string;
+  from_status: string | null;
+  to_status: string;
+  reason: string | null;
+  created_at: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = 'request_error') {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const AUTH_EXPIRED_EVENT = 'hireflow:auth-expired';
+
 export function getToken(): string | null {
   return localStorage.getItem('hireflow_access_token');
+}
+
+export function clearAuthTokens(): void {
+  localStorage.removeItem('hireflow_access_token');
+  localStorage.removeItem('hireflow_refresh_token');
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -38,7 +76,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message ?? `Request failed (${res.status})`);
+    const code = err?.error?.code ?? 'request_error';
+    const message = err?.error?.message ?? `Request failed (${res.status})`;
+    if (res.status === 401 && token && !path.startsWith('/auth/login')) {
+      clearAuthTokens();
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    }
+    throw new ApiError(message, res.status, code);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { MapPin, Search } from 'lucide-react';
 import { apiFetch, type JobItem } from '../lib/api';
 
@@ -61,7 +62,11 @@ export function JobsPage() {
           {query.data.items.map((job) => (
             <article key={job.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">{job.title}</h2>
+                <h2 className="text-base font-semibold text-slate-900">
+                  <Link to={`/jobs/${job.id}`} className="hover:text-brand-700 hover:underline">
+                    {job.title}
+                  </Link>
+                </h2>
                 <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
                   {job.category}
                 </span>

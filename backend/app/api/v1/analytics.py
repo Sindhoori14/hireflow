@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_primary_org_id
@@ -54,10 +55,14 @@ def get_hiring_funnel(
     stages = ["applied", "screening", "shortlisted", "interview", "offer", "hired", "rejected"]
     if not org_id:
         return {"stages": {s: 0 for s in stages}}
-    counts = {
-        s: db.query(Application).filter(Application.organization_id == org_id, Application.status == s).count()
-        for s in stages
-    }
+    rows = (
+        db.query(Application.status, func.count(Application.id))
+        .filter(Application.organization_id == org_id, Application.status.in_(stages))
+        .group_by(Application.status)
+        .all()
+    )
+    grouped = {status_key: int(count) for status_key, count in rows}
+    counts = {s: grouped.get(s, 0) for s in stages}
     return {"stages": counts, "total": sum(counts.values())}
 
 
@@ -94,15 +99,20 @@ def export_applications_csv(
     writer = csv.writer(buf)
     writer.writerow(["application_id", "job_id", "candidate_profile_id", "status", "match_score", "created_at"])
     if org_id:
-        apps = db.query(Application).filter(Application.organization_id == org_id).all()
-        for a in apps:
-            mr = db.query(MatchResult).filter(MatchResult.application_id == a.id).first()
+        rows = (
+            db.query(Application, MatchResult.overall_score)
+            .outerjoin(MatchResult, MatchResult.application_id == Application.id)
+            .filter(Application.organization_id == org_id)
+            .order_by(Application.created_at.desc())
+            .all()
+        )
+        for a, score in rows:
             writer.writerow([
                 _safe_csv_cell(a.id),
                 _safe_csv_cell(a.job_id),
                 _safe_csv_cell(a.candidate_profile_id),
                 _safe_csv_cell(a.status),
-                _safe_csv_cell(mr.overall_score if mr else ""),
+                _safe_csv_cell(score if score is not None else ""),
                 _safe_csv_cell(a.created_at.isoformat()),
             ])
     buf.seek(0)

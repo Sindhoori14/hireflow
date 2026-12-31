@@ -1,13 +1,31 @@
-import { Link, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Briefcase, LogOut } from 'lucide-react';
-import { getToken } from '../lib/api';
+import { AUTH_EXPIRED_EVENT, clearAuthTokens, getToken, type AuthUser } from '../lib/api';
 
 export function Layout() {
+  const navigate = useNavigate();
   const loggedIn = Boolean(getToken());
+  let user: AuthUser | null = null;
+  try {
+    const raw = localStorage.getItem('hireflow_user');
+    user = raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    user = null;
+  }
+  const isStaff = Boolean(user && user.role !== 'candidate');
+
+  useEffect(() => {
+    const onExpired = () => {
+      localStorage.removeItem('hireflow_user');
+      navigate('/login');
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, [navigate]);
 
   const handleLogout = () => {
-    localStorage.removeItem('hireflow_access_token');
-    localStorage.removeItem('hireflow_refresh_token');
+    clearAuthTokens();
     localStorage.removeItem('hireflow_user');
     window.location.href = '/';
   };
@@ -31,6 +49,11 @@ export function Layout() {
             {loggedIn ? (
               <>
                 <Link to="/dashboard" className="hover:text-slate-900">Dashboard</Link>
+                {isStaff ? (
+                  <Link to="/analytics" className="hover:text-slate-900">Analytics</Link>
+                ) : (
+                  <Link to="/applications" className="hover:text-slate-900">Applications</Link>
+                )}
                 <button
                   type="button"
                   onClick={handleLogout}

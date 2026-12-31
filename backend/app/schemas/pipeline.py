@@ -52,6 +52,15 @@ class InterviewerAssignRequest(BaseModel):
     interviewer_id: str
 
 
+class InterviewUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=255)
+    scheduled_at: datetime | None = None
+    duration_minutes: int | None = Field(default=None, ge=15, le=240)
+    meeting_link: str | None = None
+    location: str | None = None
+    status: Literal["scheduled", "completed", "cancelled", "no_show"] | None = None
+
+
 class InterviewFeedbackCreate(BaseModel):
     overall_rating: int = Field(ge=1, le=5)
     technical_score: int = Field(ge=1, le=5)
