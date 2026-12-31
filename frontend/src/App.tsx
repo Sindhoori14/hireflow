@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route, Link } from 'react-router-dom';
 import { Briefcase, Sparkles, ShieldCheck } from 'lucide-react';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { JobsPage } from './pages/JobsPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 
@@ -91,26 +92,28 @@ function LandingPage() {
 
 export default function App() {
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/jobs" element={<JobsPage />} />
-          <Route path="/jobs/:jobId" element={<JobDetailPage />} />
-          <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
-          <Route path="/applications" element={<MyApplicationsPage />} />
-          <Route path="/recommendations" element={<RecommendationsPage />} />
-          <Route path="/interviews" element={<InterviewsPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/analytics" element={<AnalyticsDashboardPage />} />
-          <Route path="/discovery" element={<CandidateDiscoveryPage />} />
-          <Route path="/operations" element={<OperationsPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="*" element={<LandingPage />} />
-        </Route>
-      </Routes>
-    </Suspense>
+    <ErrorBoundary>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+            <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
+            <Route path="/applications" element={<MyApplicationsPage />} />
+            <Route path="/recommendations" element={<RecommendationsPage />} />
+            <Route path="/interviews" element={<InterviewsPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/analytics" element={<AnalyticsDashboardPage />} />
+            <Route path="/discovery" element={<CandidateDiscoveryPage />} />
+            <Route path="/operations" element={<OperationsPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="*" element={<LandingPage />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
