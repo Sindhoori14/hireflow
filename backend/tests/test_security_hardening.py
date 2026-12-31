@@ -36,5 +36,6 @@ def test_privacy_export_and_account_deletion(client: TestClient) -> None:
     assert deleted.status_code == 200
 
     # Refresh token revoked after deletion
+    client.cookies.clear()
     refresh = client.post("/api/v1/auth/refresh", json={"refresh_token": login["refresh_token"]})
     assert refresh.status_code == 401

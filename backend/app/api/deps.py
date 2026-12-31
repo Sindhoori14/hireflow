@@ -1,9 +1,10 @@
 """Reusable FastAPI authentication and authorization dependencies."""
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.jwt import decode_access_token
 from app.db.session import get_db
@@ -13,12 +14,18 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if not credentials or credentials.scheme.lower() != "bearer":
-        raise UnauthorizedError("Bearer authentication required")
-    payload = decode_access_token(credentials.credentials)
+    token: str | None = None
+    if credentials and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    else:
+        token = request.cookies.get(settings.auth_access_cookie_name)
+    if not token:
+        raise UnauthorizedError("Authentication required")
+    payload = decode_access_token(token)
     user = db.query(User).filter(User.id == payload["sub"], User.is_active.is_(True)).first()
     if not user:
         raise UnauthorizedError("User not found or inactive")

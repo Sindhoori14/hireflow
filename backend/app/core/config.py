@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, ge=5, le=1440)
     refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
 
+    auth_cookie_secure: bool = False
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    auth_access_cookie_name: str = "hireflow_access"
+    auth_refresh_cookie_name: str = "hireflow_refresh"
+    auth_csrf_cookie_name: str = "hireflow_csrf"
+    csrf_protection_enabled: bool = True
+
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     storage_backend: Literal["local", "s3"] = "local"

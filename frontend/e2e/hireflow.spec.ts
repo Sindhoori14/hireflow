@@ -14,4 +14,19 @@ test.describe('HireFlow core user journeys', () => {
     await expect(page.getByLabel(/password/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
   });
+
+  test('registration page renders role selector and required fields', async ({ page }) => {
+    await page.goto('/register');
+    await expect(page.getByLabel(/full name/i)).toBeVisible();
+    await expect(page.getByLabel(/account type/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /create account/i })).toBeVisible();
+  });
+
+  test('recruiter analytics and pipeline routes block unauthenticated visitors', async ({ page }) => {
+    await page.goto('/analytics');
+    await expect(page.getByRole('alert')).toContainText(/recruiter, hiring manager, or admin access/i);
+
+    await page.goto('/jobs/demo-job/pipeline');
+    await expect(page.getByRole('alert')).toContainText(/recruiter, hiring manager, or admin access/i);
+  });
 });

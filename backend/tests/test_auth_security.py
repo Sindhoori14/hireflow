@@ -34,6 +34,7 @@ def test_invalid_login_rejected(client: TestClient) -> None:
 def test_refresh_token_rotation_and_reuse_detection(client: TestClient) -> None:
     data = _register_and_login(client, "rot@example.com", "StrongPass1", role="candidate")
     old_refresh = data["refresh_token"]
+    client.cookies.clear()
 
     rotated = client.post("/api/v1/auth/refresh", json={"refresh_token": old_refresh})
     assert rotated.status_code == 200
@@ -41,10 +42,12 @@ def test_refresh_token_rotation_and_reuse_detection(client: TestClient) -> None:
     assert new_refresh != old_refresh
 
     # Reusing the old refresh token triggers family revocation
+    client.cookies.clear()
     reuse = client.post("/api/v1/auth/refresh", json={"refresh_token": old_refresh})
     assert reuse.status_code == 401
 
     # Subsequent use of the rotated token is also revoked
+    client.cookies.clear()
     revoked = client.post("/api/v1/auth/refresh", json={"refresh_token": new_refresh})
     assert revoked.status_code == 401
 

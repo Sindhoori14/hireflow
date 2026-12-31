@@ -9,6 +9,16 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -21,8 +31,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run pytest suite with coverage
+      - name: Run pytest suite with coverage and live Redis integration tests
         env:
           APP_ENV: test
           SECRET_KEY: ci-test-secret-key-at-least-32-chars
+          TEST_REDIS_URL: redis://localhost:6379/15
         run: pytest --maxfail=5 --cov=app --cov-report=term-missing

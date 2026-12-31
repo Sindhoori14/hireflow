@@ -4,11 +4,12 @@ from datetime import datetime, timedelta, timezone
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.config import settings
+from app.core.cookies import clear_auth_cookies, set_auth_cookies
 from app.core.errors import ConflictError, UnauthorizedError
 from app.core.jwt import create_access_token
 from app.core.security import generate_secure_token, hash_password, hash_token, verify_password
@@ -84,13 +85,14 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> User:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> TokenResponse:
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise UnauthorizedError("Invalid email or password")
 
     access_token, raw_refresh, _ = _issue_token_pair(user, db)
     db.commit()
+    set_auth_cookies(response, access_token, raw_refresh)
     return TokenResponse(
         access_token=access_token,
         refresh_token=raw_refresh,
@@ -100,8 +102,20 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
 
 @router.post("/refresh", response_model=TokenResponse)
-def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    token_hash = hash_token(payload.refresh_token)
+def refresh_tokens(
+    request: Request,
+    response: Response,
+    payload: RefreshRequest | None = None,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    raw_input = (
+        payload.refresh_token
+        if payload and payload.refresh_token
+        else request.cookies.get(settings.auth_refresh_cookie_name)
+    )
+    if not raw_input:
+        raise UnauthorizedError("Invalid refresh token")
+    token_hash = hash_token(raw_input)
     existing = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash).first()
     if not existing:
         raise UnauthorizedError("Invalid refresh token")
@@ -114,6 +128,7 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> To
             RefreshToken.revoked_at.is_(None),
         ).update({"revoked_at": now})
         db.commit()
+        clear_auth_cookies(response)
         raise UnauthorizedError("Refresh token reuse detected; session revoked")
 
     expires = existing.expires_at
@@ -122,6 +137,7 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> To
     if expires < now:
         existing.revoked_at = now
         db.commit()
+        clear_auth_cookies(response)
         raise UnauthorizedError("Refresh token has expired")
 
     user = db.query(User).filter(User.id == existing.user_id, User.is_active.is_(True)).first()
@@ -132,6 +148,7 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> To
     existing.revoked_at = now
     existing.replaced_by_id = new_db_token.id
     db.commit()
+    set_auth_cookies(response, access_token, raw_refresh)
 
     return TokenResponse(
         access_token=access_token,
@@ -143,13 +160,20 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> To
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
+    request: Request,
+    response: Response,
     payload: RefreshRequest | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
     now = datetime.now(timezone.utc)
-    if payload:
-        token_hash = hash_token(payload.refresh_token)
+    raw_refresh = (
+        payload.refresh_token
+        if payload and payload.refresh_token
+        else request.cookies.get(settings.auth_refresh_cookie_name)
+    )
+    if raw_refresh:
+        token_hash = hash_token(raw_refresh)
         db.query(RefreshToken).filter(
             RefreshToken.token_hash == token_hash,
             RefreshToken.user_id == current_user.id,
@@ -160,3 +184,4 @@ def logout(
             RefreshToken.revoked_at.is_(None),
         ).update({"revoked_at": now})
     db.commit()
+    clear_auth_cookies(response)

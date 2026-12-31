@@ -64,8 +64,17 @@ export function clearAuthTokens(): void {
   localStorage.removeItem('hireflow_refresh_token');
 }
 
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function readCookie(name: string): string | null {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
+  const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers ?? {});
   if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -73,7 +82,17 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (UNSAFE_METHODS.has(method) && !headers.has('X-CSRF-Token')) {
+    const csrf = readCookie('hireflow_csrf');
+    if (csrf) {
+      headers.set('X-CSRF-Token', csrf);
+    }
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     const code = err?.error?.code ?? 'request_error';
