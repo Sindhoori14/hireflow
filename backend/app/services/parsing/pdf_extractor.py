@@ -17,11 +17,24 @@ def extract_text_from_pdf(data: bytes) -> str:
         raise AppError("Unable to open PDF document; file may be corrupted or encrypted", code="pdf_parse_error", status_code=422) from exc
 
     try:
+        if getattr(doc, "needs_pass", False):
+            raise AppError(
+                "PDF document is password-protected; please upload an unlocked PDF",
+                code="pdf_encrypted",
+                status_code=422,
+            )
         pages: list[str] = []
         for page in doc:
             text = page.get_text("text")
             if text:
                 pages.append(text.strip())
-        return "\n\n".join(pages).strip()
+        combined = "\n\n".join(pages).strip()
+        if not combined:
+            raise AppError(
+                "No selectable text found in PDF; the document may be empty or scanned",
+                code="empty_or_scanned_pdf",
+                status_code=422,
+            )
+        return combined
     finally:
         doc.close()

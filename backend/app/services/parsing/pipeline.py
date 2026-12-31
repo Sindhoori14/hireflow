@@ -23,6 +23,31 @@ class ParsedResumeData:
     projects: list[str] = field(default_factory=list)
     total_years_experience: float = 0.0
     confidence_score: float = 0.0
+    warnings: list[str] = field(default_factory=list)
+
+
+def _extract_projects(cleaned_text: str) -> list[str]:
+    """Extract concise project headings under a Projects section without inventing details."""
+    lines = [ln.strip() for ln in cleaned_text.splitlines()]
+    projects: list[str] = []
+    in_section = False
+    stop_headers = {"experience", "education", "skills", "certifications", "summary", "awards"}
+    for line in lines:
+        low = line.lower().rstrip(":")
+        if low in {"projects", "key projects", "selected projects"}:
+            in_section = True
+            continue
+        if in_section:
+            if not line:
+                continue
+            if low in stop_headers:
+                break
+            cleaned_item = line.lstrip("-*• ").strip()
+            if 3 <= len(cleaned_item) <= 120:
+                projects.append(cleaned_item)
+            if len(projects) >= 8:
+                break
+    return projects
 
 
 def extract_raw_text(data: bytes, extension: str) -> str:
@@ -38,12 +63,27 @@ def extract_raw_text(data: bytes, extension: str) -> str:
 
 def parse_resume_text(raw_text: str) -> ParsedResumeData:
     cleaned = raw_text.strip()
+    warnings: list[str] = []
+    if not cleaned:
+        return ParsedResumeData(
+            raw_text="",
+            warnings=["No text content could be extracted from this document."],
+        )
+
     name = extract_candidate_name(cleaned)
     email, phone = extract_contact_info(cleaned)
     skills = extract_skills(cleaned)
     education = extract_education(cleaned)
     experience = extract_experience(cleaned)
+    projects = _extract_projects(cleaned)
     years = estimate_total_years(cleaned, experience)
+
+    if not skills:
+        warnings.append("No technical skills were automatically detected; review and add manually.")
+    if not education:
+        warnings.append("No education entries were detected.")
+    if not experience:
+        warnings.append("No work experience entries were detected.")
 
     signals = [
         1.0 if name else 0.0,
@@ -62,8 +102,10 @@ def parse_resume_text(raw_text: str) -> ParsedResumeData:
         skills=skills,
         education=education,
         experience=experience,
+        projects=projects,
         total_years_experience=years,
         confidence_score=confidence,
+        warnings=warnings,
     )
 
 

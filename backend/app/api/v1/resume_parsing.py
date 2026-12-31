@@ -102,6 +102,43 @@ def parse_resume_endpoint(
     }
 
 
+@router.get("/parsed")
+def get_parsed_resume(
+    resume_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return stored extraction results and status without re-parsing the file."""
+    resume = _authorize_resume(resume_id, current_user, db)
+    record = db.query(ParsedResume).filter(ParsedResume.resume_id == resume.id).first()
+    if not record:
+        return {
+            "resume_id": resume.id,
+            "parse_status": resume.parse_status,
+            "parse_error": resume.parse_error,
+            "extracted_skills": [],
+            "extracted_education": [],
+            "extracted_experience": [],
+            "total_years_experience": 0.0,
+            "confidence_score": 0.0,
+            "user_corrected": False,
+        }
+    return {
+        "resume_id": resume.id,
+        "parse_status": resume.parse_status,
+        "parse_error": resume.parse_error,
+        "extracted_name": record.extracted_name,
+        "extracted_email": record.extracted_email,
+        "extracted_phone": record.extracted_phone,
+        "extracted_skills": record.extracted_skills or [],
+        "extracted_education": record.extracted_education or [],
+        "extracted_experience": record.extracted_experience or [],
+        "total_years_experience": record.total_years_experience,
+        "confidence_score": record.confidence_score,
+        "user_corrected": record.user_corrected,
+    }
+
+
 @router.patch("/parsed")
 def correct_parsed_resume(
     resume_id: str,
