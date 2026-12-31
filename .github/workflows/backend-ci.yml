@@ -31,9 +31,35 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run pytest suite with coverage and live Redis integration tests
+      - name: Start S3-compatible LocalStack service and initialize CI test bucket
+        env:
+          AWS_ACCESS_KEY_ID: test
+          AWS_SECRET_ACCESS_KEY: test
+          TEST_S3_BUCKET: hireflow-ci
+        run: |
+          docker run -d --name s3-ci \
+            -p 4566:4566 \
+            -e SERVICES=s3 \
+            localstack/localstack:3
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost:4566/_localstack/health | grep -q '"s3"'; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://localhost:4566/_localstack/health
+          python -c "import boto3, os; c=boto3.client('s3', endpoint_url='http://localhost:4566', aws_access_key_id='test', aws_secret_access_key='test', region_name='us-east-1'); c.create_bucket(Bucket=os.environ['TEST_S3_BUCKET'])"
+      - name: Run pytest suite with coverage and live Redis/S3 integration tests
         env:
           APP_ENV: test
           SECRET_KEY: ci-test-secret-key-at-least-32-chars
           TEST_REDIS_URL: redis://localhost:6379/15
+          TEST_S3_ENDPOINT_URL: http://localhost:4566
+          TEST_S3_BUCKET: hireflow-ci
+          TEST_S3_REGION: us-east-1
+          TEST_S3_ACCESS_KEY_ID: test
+          TEST_S3_SECRET_ACCESS_KEY: test
         run: pytest --maxfail=5 --cov=app --cov-report=term-missing
+      - name: Stop S3-compatible service
+        if: always()
+        run: docker rm -f s3-ci || true
