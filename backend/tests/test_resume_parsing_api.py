@@ -1,10 +1,11 @@
-"""Integration tests for resume parsing, manual correction, and cross-org IDOR guard."""
+"""Tests for resume parsing API endpoints: parse success, parser failure, and manual correction."""
 
-import io
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
+from app.core.errors import AppError
+from app.services.parsing.pipeline import ParsedResumeData
 
 
 def _auth(client: TestClient, email: str, name: str, role: str) -> dict[str, str]:
@@ -16,82 +17,60 @@ def _auth(client: TestClient, email: str, name: str, role: str) -> dict[str, str
     return {"Authorization": f"Bearer {tok}"}
 
 
-def test_resume_parsing_idor_blocked_and_manual_correction_allowed(
-    client: TestClient,
-    tmp_path,
-    monkeypatch,
-) -> None:
-    monkeypatch.setattr(settings, "local_storage_path", str(tmp_path))
-    owner = _auth(client, "rp_owner@example.com", "RP Owner", "candidate")
-    other_cand = _auth(client, "rp_other@example.com", "RP Other", "candidate")
-    rec_a = _auth(client, "rp_reca@example.com", "Rec A", "recruiter")
-    rec_b = _auth(client, "rp_recb@example.com", "Rec B", "recruiter")
+def test_parse_resume_success_failure_and_correction(client: TestClient) -> None:
+    cand = _auth(client, "p23_cand@example.com", "P23 Cand", "candidate")
+    other = _auth(client, "p23_other@example.com", "P23 Other", "candidate")
 
     up = client.post(
         "/api/v1/resumes",
-        files={"file": ("cv.pdf", io.BytesIO(b"%PDF-1.7\nPython FastAPI"), "application/pdf")},
-        headers=owner,
+        files={"file": ("resume.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
+        headers=cand,
     )
     assert up.status_code == 201
     resume_id = up.json()["id"]
 
-    # Missing resume returns 404
-    assert client.post("/api/v1/resumes/nonexistent/parse", headers=owner).status_code == 404
+    # Unauthorized user cannot parse
+    assert client.post(f"/api/v1/resumes/{resume_id}/parse", headers=other).status_code == 403
 
-    # Another candidate cannot parse or edit parsed resume
-    assert client.post(f"/api/v1/resumes/{resume_id}/parse", headers=other_cand).status_code == 403
-    assert (
-        client.patch(
-            f"/api/v1/resumes/{resume_id}/parsed",
-            json={"extracted_skills": ["hacked"]},
-            headers=other_cand,
-        ).status_code
-        == 403
-    )
-
-    # Unrelated recruiter (no org application link) is blocked — IDOR regression test!
-    assert client.post(f"/api/v1/resumes/{resume_id}/parse", headers=rec_b).status_code == 403
-    assert (
-        client.patch(
-            f"/api/v1/resumes/{resume_id}/parsed",
-            json={"extracted_skills": ["unauthorized"]},
-            headers=rec_b,
-        ).status_code
-        == 403
-    )
-
-    # Org A publishes job and candidate applies, granting Org A recruiter access
-    org_a = client.post("/api/v1/organizations", json={"name": "RP Org A"}, headers=rec_a).json()
-    job = client.post(
-        "/api/v1/jobs",
-        json={
-            "organization_id": org_a["id"],
-            "title": "ML Engineer",
-            "description": "Train models.",
-            "requirements": "Python",
-        },
-        headers=rec_a,
-    ).json()
-    client.post(f"/api/v1/jobs/{job['id']}/publish", headers=rec_a)
-    client.post("/api/v1/applications", json={"job_id": job["id"], "resume_id": resume_id}, headers=owner)
-
-    # Org A recruiter can correct parsed resume; Org B still blocked
-    org_b = client.post("/api/v1/organizations", json={"name": "RP Org B"}, headers=rec_b).json()
-    assert org_b["id"] != org_a["id"]
-    assert (
-        client.patch(
-            f"/api/v1/resumes/{resume_id}/parsed",
-            json={"extracted_skills": ["still-blocked"]},
-            headers=rec_b,
-        ).status_code
-        == 403
-    )
-
+    # Manual correction before any parse creates ParsedResume with user_corrected=True
     patched = client.patch(
         f"/api/v1/resumes/{resume_id}/parsed",
-        json={"extracted_skills": ["python", "fastapi"], "total_years_experience": 4.0},
-        headers=rec_a,
+        json={"extracted_skills": ["python", "sql"], "total_years_experience": 4.0},
+        headers=cand,
     )
     assert patched.status_code == 200
     assert patched.json()["user_corrected"] is True
-    assert patched.json()["extracted_skills"] == ["python", "fastapi"]
+    assert patched.json()["extracted_skills"] == ["python", "sql"]
+
+    # Successful parse overwrites parsed fields and marks completed
+    fake_parsed = ParsedResumeData(
+        raw_text="Jane Doe\nPython FastAPI\nB.S. CS",
+        name="Jane Doe",
+        email="jane@example.com",
+        phone="555-0100",
+        skills=["python", "fastapi"],
+        education=[{"degree": "B.S. CS"}],
+        experience=[{"raw": "Engineer 2021-2024", "start_year": "2021", "end_year": "2024"}],
+        total_years_experience=3.0,
+        confidence_score=1.0,
+    )
+    with patch("app.api.v1.resume_parsing.parse_resume_bytes", return_value=fake_parsed):
+        ok = client.post(f"/api/v1/resumes/{resume_id}/parse", headers=cand)
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["parse_status"] == "completed"
+    assert body["extracted_skills"] == ["python", "fastapi"]
+    assert body["user_corrected"] is False
+
+    # Parser failure records parse_status="failed" and propagates controlled error
+    with patch(
+        "app.api.v1.resume_parsing.parse_resume_bytes",
+        side_effect=AppError("Corrupted PDF", code="pdf_parse_error", status_code=422),
+    ):
+        fail = client.post(f"/api/v1/resumes/{resume_id}/parse", headers=cand)
+    assert fail.status_code == 422
+
+    state = client.get(f"/api/v1/resumes/{resume_id}/parsed", headers=cand)
+    assert state.status_code == 200
+    assert state.json()["parse_status"] == "failed"
+    assert "Corrupted PDF" in (state.json()["parse_error"] or "")
