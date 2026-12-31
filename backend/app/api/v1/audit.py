@@ -15,6 +15,9 @@ router = APIRouter(prefix="/organizations/{org_id}/audit-logs", tags=["audit-log
 def list_audit_logs(
     org_id: str,
     action: str | None = Query(default=None),
+    resource_type: str | None = Query(default=None),
+    actor_id: str | None = Query(default=None),
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -25,7 +28,11 @@ def list_audit_logs(
     q = db.query(AuditLog).filter(AuditLog.organization_id == org_id)
     if action:
         q = q.filter(AuditLog.action == action)
-    rows = q.order_by(AuditLog.created_at.desc()).limit(limit).all()
+    if resource_type:
+        q = q.filter(AuditLog.resource_type == resource_type)
+    if actor_id:
+        q = q.filter(AuditLog.actor_id == actor_id)
+    rows = q.order_by(AuditLog.created_at.desc()).offset(offset).limit(limit).all()
     return [
         {
             "id": r.id,

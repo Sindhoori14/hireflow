@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, verify_org_membership
@@ -275,6 +276,7 @@ def execute_automation_rule(
             details={"trigger_type": rule.trigger_type, "idempotency_key": payload.idempotency_key},
         )
     except Exception as exc:
+        db.rollback()
         exec_status = "failed"
         err_msg = str(exc)
 
@@ -288,7 +290,24 @@ def execute_automation_rule(
         error_message=err_msg,
     )
     db.add(execution)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(AutomationExecution)
+            .filter(
+                AutomationExecution.rule_id == rule.id,
+                AutomationExecution.idempotency_key == payload.idempotency_key,
+            )
+            .first()
+        )
+        return {
+            "execution_id": existing.id if existing else None,
+            "rule_id": rule.id,
+            "status": existing.status if existing else "completed",
+            "duplicate_suppressed": True,
+        }
     db.refresh(execution)
     return {
         "execution_id": execution.id,

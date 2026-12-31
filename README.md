@@ -35,6 +35,36 @@ npm install
 npm run dev
 ```
 
+## Database Migrations (Alembic)
+```bash
+cd backend
+alembic upgrade head
+# Roll back automation tables revision:
+alembic downgrade 0001_initial_schema
+```
+- `0001_initial_schema`: Core multi-tenant ATS, jobs, applications, interviews, matching, notifications, and audit tables.
+- `0002_automation_tables`: Adds `automation_rules` and `automation_executions` (with unique `(rule_id, idempotency_key)` constraint and organization-scoped indexes).
+
+## Operations, Automation & Administration
+- **Recruiter Candidate Discovery (`/discovery`):** Organization-isolated ranking, filtering, pagination, side-by-side comparison (2–5 applicants), and resume extraction analysis (`GET /api/v1/jobs/{job_id}/discover-candidates`, `POST /api/v1/jobs/{job_id}/compare-candidates`, `GET /api/v1/resumes/{resume_id}/parsed`).
+- **Candidate Job Recommendations (`/recommendations`):** PII-free job matching and skill-gap analysis (`GET /api/v1/candidates/me/recommendations`, `GET /api/v1/jobs/{job_id}/skill-gap`).
+- **SLA Monitoring & Reporting (`/operations`):** Real timestamp-based SLA thresholds, deduplicated breach alerts, job template duplication (`POST /api/v1/jobs/{job_id}/duplicate`), and formula-injection-safe CSV exports (`applications.csv`, `interviews.csv`).
+- **Workflow Automation Engine:** Allowlisted triggers/actions with idempotent execution and duplicate suppression under `/api/v1/organizations/{org_id}/automations`.
+- **Organization Administration:** Member listing, invitation management (never exposing `token_hash`), revocation, deactivation/reactivation, self-privilege-elevation guards, and filterable immutable audit history (`/api/v1/organizations/{org_id}/audit-logs`).
+
+## Testing Commands
+```bash
+# Backend
+cd backend
+pytest --cov=app --cov-report=term-missing:skip-covered -q
+
+# Frontend
+cd frontend
+npm run lint
+npx vitest run
+npm run build
+```
+
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development Roadmap](DEVELOPMENT_ROADMAP.md)

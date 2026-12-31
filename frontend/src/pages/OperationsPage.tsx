@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Building2, Clock, Copy, Download } from 'lucide-react';
 import { apiFetch, getToken } from '../lib/api';
 import { AutomationRulesPanel } from '../components/AutomationRulesPanel';
+import { OrganizationAdminPanel } from '../components/OrganizationAdminPanel';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
 
@@ -278,7 +279,12 @@ export function OperationsPage() {
         )}
       </section>
 
-      {overview && <AutomationRulesPanel orgId={overview.organization_id} />}
+      {overview && (
+        <>
+          <AutomationRulesPanel orgId={overview.organization_id} />
+          <OrganizationAdminPanel orgId={overview.organization_id} />
+        </>
+      )}
 
       <section aria-label="Job templates" className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-semibold text-slate-900">Job Templates & Duplication</h2>
