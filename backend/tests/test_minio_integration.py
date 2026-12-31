@@ -28,6 +28,7 @@ def test_live_s3_compatible_storage_roundtrip() -> None:
         assert storage.read(key) == b"%PDF-1.4 minio integration test"
         url = storage.generate_presigned_download_url(key, expires_in=120)
         assert key in url
+        assert storage.exists("ci-tests/does-not-exist.pdf") is False
     finally:
         storage.delete(key)
     assert storage.exists(key) is False
