@@ -26,6 +26,9 @@ const NotificationsPage = lazy(() =>
 const InterviewsPage = lazy(() =>
   import('./pages/InterviewsPage').then((m) => ({ default: m.InterviewsPage })),
 );
+const RecommendationsPage = lazy(() =>
+  import('./pages/RecommendationsPage').then((m) => ({ default: m.RecommendationsPage })),
+);
 
 function PageFallback() {
   return (
@@ -90,6 +93,7 @@ export default function App() {
           <Route path="/jobs/:jobId" element={<JobDetailPage />} />
           <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
           <Route path="/applications" element={<MyApplicationsPage />} />
+          <Route path="/recommendations" element={<RecommendationsPage />} />
           <Route path="/interviews" element={<InterviewsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/analytics" element={<AnalyticsDashboardPage />} />
