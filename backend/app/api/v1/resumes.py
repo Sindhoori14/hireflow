@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, File, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.config import settings
+from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import CandidateProfile, Resume, User
 from app.schemas.candidate import ResumeResponse
@@ -29,7 +30,14 @@ async def upload_resume(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Resume:
-    data = await file.read()
+    max_bytes = settings.max_upload_size_bytes
+    data = await file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise AppError(
+            f"File exceeds maximum size limit of {settings.max_upload_size_mb} MB",
+            code="file_too_large",
+            status_code=413,
+        )
     safe_name, ext = validate_resume_upload(file.filename or "resume.pdf", file.content_type, data)
     storage = get_storage()
     stored_name, storage_path, digest = storage.save(data, ext)

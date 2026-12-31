@@ -9,6 +9,7 @@ from app.core.errors import ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import Application, CandidateProfile, CandidateSkill, Skill, User
 from app.schemas.candidate import CandidateProfileResponse, CandidateProfileUpdate
+from app.services.job_service import _escape_like
 
 router = APIRouter(prefix="/candidates", tags=["candidates"])
 
@@ -83,11 +84,17 @@ def search_org_candidates(
         .filter(Application.organization_id.in_(org_ids))
         .distinct()
     )
-    if q:
-        term = f"%{q.strip()}%"
-        query = query.filter(or_(CandidateProfile.headline.ilike(term), CandidateProfile.summary.ilike(term)))
-    if location:
-        query = query.filter(CandidateProfile.location.ilike(f"%{location.strip()}%"))
+    if q and q.strip():
+        term = f"%{_escape_like(q.strip())}%"
+        query = query.filter(
+            or_(
+                CandidateProfile.headline.ilike(term, escape="\\"),
+                CandidateProfile.summary.ilike(term, escape="\\"),
+            )
+        )
+    if location and location.strip():
+        loc_term = f"%{_escape_like(location.strip())}%"
+        query = query.filter(CandidateProfile.location.ilike(loc_term, escape="\\"))
     if min_years is not None:
         query = query.filter(CandidateProfile.years_experience >= min_years)
     if skill:

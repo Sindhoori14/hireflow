@@ -58,8 +58,10 @@ class Settings(BaseSettings):
     match_weight_preferred_skills: float = Field(default=0.10, ge=0.0, le=1.0)
     match_weight_experience: float = Field(default=0.15, ge=0.0, le=1.0)
 
+    rate_limit_backend: Literal["memory", "redis"] = "memory"
     rate_limit_default: str = "120/minute"
     rate_limit_auth: str = "20/minute"
+    rate_limit_fail_closed_auth: bool = False
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":

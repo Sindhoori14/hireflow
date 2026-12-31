@@ -7,8 +7,15 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import RequestIDMiddleware, configure_logging
-from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.rate_limit import RedisSlidingWindowBackend, SlidingWindowRateLimiter
 from app.core.security_headers import SecurityHeadersMiddleware
+
+
+def _parse_rate_limit(spec: str, fallback: int) -> int:
+    try:
+        return max(1, int(str(spec).split("/", 1)[0].strip()))
+    except (ValueError, IndexError):
+        return fallback
 
 
 def create_app() -> FastAPI:
@@ -25,7 +32,19 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIDMiddleware)
     if settings.app_env != "test":
-        app.add_middleware(SlidingWindowRateLimiter)
+        redis_backend = None
+        if settings.rate_limit_backend == "redis":
+            import redis
+
+            redis_client = redis.Redis.from_url(settings.redis_url, socket_timeout=1.0)
+            redis_backend = RedisSlidingWindowBackend(redis_client)
+        app.add_middleware(
+            SlidingWindowRateLimiter,
+            default_limit=_parse_rate_limit(settings.rate_limit_default, 120),
+            auth_limit=_parse_rate_limit(settings.rate_limit_auth, 20),
+            redis_backend=redis_backend,
+            fail_closed_auth=settings.rate_limit_fail_closed_auth,
+        )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
