@@ -4,6 +4,8 @@ from app.models.entities import (
     Application,
     ApplicationStatusHistory,
     AuditLog,
+    AutomationExecution,
+    AutomationRule,
     CandidateProfile,
     CandidateSkill,
     InternalNote,
@@ -45,5 +47,7 @@ __all__ = [
     "InternalNote",
     "Notification",
     "AuditLog",
+    "AutomationRule",
+    "AutomationExecution",
     "RefreshToken",
 ]

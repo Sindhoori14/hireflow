@@ -8,6 +8,7 @@ from app.api.v1 import (
     audit,
     auth,
     auth_reset,
+    automations,
     candidates,
     health,
     interviews,
@@ -32,6 +33,7 @@ api_router.include_router(auth_reset.router)
 api_router.include_router(users.router)
 api_router.include_router(organizations.router)
 api_router.include_router(memberships.router)
+api_router.include_router(automations.router)
 api_router.include_router(jobs.router)
 api_router.include_router(public_jobs.router)
 api_router.include_router(candidates.router)

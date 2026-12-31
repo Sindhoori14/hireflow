@@ -486,3 +486,45 @@ class RefreshToken(Base, UUIDPrimaryKeyMixin):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="refresh_tokens")
+
+
+class AutomationRule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    __tablename__ = "automation_rules"
+    __table_args__ = (
+        Index("ix_automation_rules_org_enabled", "organization_id", "is_enabled"),
+    )
+
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    trigger_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    conditions: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    action_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    action_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class AutomationExecution(Base, UUIDPrimaryKeyMixin):
+    __tablename__ = "automation_executions"
+    __table_args__ = (
+        UniqueConstraint("rule_id", "idempotency_key", name="uq_automation_rule_idempotency"),
+        Index("ix_automation_executions_org_created", "organization_id", "created_at"),
+    )
+
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    rule_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("automation_rules.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    trigger_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="completed", nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
