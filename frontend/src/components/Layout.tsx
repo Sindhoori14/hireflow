@@ -52,6 +52,7 @@ export function Layout() {
                 {isStaff ? (
                   <>
                     <Link to="/discovery" className="hover:text-slate-900">Discovery</Link>
+                    <Link to="/operations" className="hover:text-slate-900">Operations</Link>
                     <Link to="/analytics" className="hover:text-slate-900">Analytics</Link>
                   </>
                 ) : (

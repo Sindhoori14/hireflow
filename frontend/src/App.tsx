@@ -32,6 +32,9 @@ const RecommendationsPage = lazy(() =>
 const CandidateDiscoveryPage = lazy(() =>
   import('./pages/CandidateDiscoveryPage').then((m) => ({ default: m.CandidateDiscoveryPage })),
 );
+const OperationsPage = lazy(() =>
+  import('./pages/OperationsPage').then((m) => ({ default: m.OperationsPage })),
+);
 
 function PageFallback() {
   return (
@@ -101,6 +104,7 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/analytics" element={<AnalyticsDashboardPage />} />
           <Route path="/discovery" element={<CandidateDiscoveryPage />} />
+          <Route path="/operations" element={<OperationsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/dashboard" element={<DashboardPage />} />

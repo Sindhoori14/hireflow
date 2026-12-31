@@ -193,6 +193,57 @@ def unpublish_job(
     return job
 
 
+@router.post("/{job_id}/duplicate", response_model=JobResponse, status_code=status.HTTP_201_CREATED)
+def duplicate_job(
+    job_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Job:
+    """Duplicate an existing organization job as a new draft template copy including skills."""
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can duplicate jobs")
+    source = db.query(Job).filter(Job.id == job_id).first()
+    if not source:
+        raise NotFoundError("Job")
+    verify_org_membership(source.organization_id, current_user, db)
+
+    copy_title = f"{source.title} (Copy)"
+    copy_job = Job(
+        organization_id=source.organization_id,
+        created_by_id=current_user.id,
+        title=copy_title,
+        slug=_slugify(copy_title),
+        description=source.description,
+        requirements=source.requirements,
+        category=source.category,
+        employment_type=source.employment_type,
+        experience_level=source.experience_level,
+        location=source.location,
+        is_remote=source.is_remote,
+        salary_min=source.salary_min,
+        salary_max=source.salary_max,
+        currency=source.currency,
+        min_years_experience=source.min_years_experience,
+        status="draft",
+    )
+    db.add(copy_job)
+    db.flush()
+
+    source_skills = db.query(JobSkill).filter(JobSkill.job_id == source.id).all()
+    for sk in source_skills:
+        db.add(
+            JobSkill(
+                job_id=copy_job.id,
+                skill_id=sk.skill_id,
+                is_required=sk.is_required,
+                weight=sk.weight,
+            )
+        )
+    db.commit()
+    db.refresh(copy_job)
+    return copy_job
+
+
 @router.get("", response_model=JobListResponse)
 def list_org_jobs(
     q: str | None = Query(default=None, max_length=200),

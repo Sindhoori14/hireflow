@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, require_roles, verify_org_membership
 from app.core.errors import ForbiddenError, NotFoundError
 from app.db.session import get_db
-from app.models import Organization, OrganizationMembership, User
+from app.models import Application, AuditLog, Interview, Job, Organization, OrganizationMembership, User
 from app.schemas.organization import OrganizationCreate, OrganizationResponse, OrganizationUpdate
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
@@ -92,3 +92,37 @@ def update_organization(
     db.commit()
     db.refresh(org)
     return org
+
+
+@router.get("/{org_id}/overview")
+def get_organization_overview(
+    org_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Return organization-isolated operational overview for admins and recruiters."""
+    verify_org_membership(org_id, current_user, db)
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Admin or recruiter access required")
+    org = db.query(Organization).filter(Organization.id == org_id).first()
+    if not org:
+        raise NotFoundError("Organization")
+
+    return {
+        "organization_id": org.id,
+        "name": org.name,
+        "active_members": (
+            db.query(OrganizationMembership)
+            .filter(OrganizationMembership.organization_id == org_id, OrganizationMembership.is_active.is_(True))
+            .count()
+        ),
+        "open_jobs": db.query(Job).filter(Job.organization_id == org_id, Job.status == "published").count(),
+        "draft_jobs": db.query(Job).filter(Job.organization_id == org_id, Job.status == "draft").count(),
+        "total_applications": db.query(Application).filter(Application.organization_id == org_id).count(),
+        "scheduled_interviews": (
+            db.query(Interview)
+            .filter(Interview.organization_id == org_id, Interview.status == "scheduled")
+            .count()
+        ),
+        "audit_events": db.query(AuditLog).filter(AuditLog.organization_id == org_id).count(),
+    }
