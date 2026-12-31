@@ -3,8 +3,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+INSECURE_DEFAULT_SECRET = "dev-insecure-change-me-in-production-min-32-chars"
 
 
 class Settings(BaseSettings):
@@ -31,7 +33,7 @@ class Settings(BaseSettings):
     celery_result_backend: str = "redis://localhost:6379/1"
     celery_task_always_eager: bool = True
 
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, ge=5, le=1440)
     refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
 
@@ -59,10 +61,18 @@ class Settings(BaseSettings):
     rate_limit_default: str = "120/minute"
     rate_limit_auth: str = "20/minute"
 
-    @field_validator("secret_key")
-    @classmethod
-    def validate_production_secret(cls, value: str) -> str:
-        return value
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        if self.app_env == "production":
+            if self.secret_key == INSECURE_DEFAULT_SECRET or len(self.secret_key) < 32:
+                raise ValueError(
+                    "Production SECRET_KEY must be overridden with a unique value of at least 32 characters"
+                )
+            if self.debug:
+                raise ValueError("DEBUG must be False in production")
+            if "*" in self.cors_origin_list:
+                raise ValueError("Wildcard CORS origin '*' is not permitted in production")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

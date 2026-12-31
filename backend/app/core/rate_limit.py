@@ -11,12 +11,29 @@ from starlette.responses import JSONResponse, Response
 class SlidingWindowRateLimiter(BaseHTTPMiddleware):
     """Enforces per-client-IP sliding window limits on API traffic."""
 
-    def __init__(self, app, default_limit: int = 120, auth_limit: int = 30, window_seconds: int = 60) -> None:
+    def __init__(
+        self,
+        app,
+        default_limit: int = 120,
+        auth_limit: int = 30,
+        window_seconds: int = 60,
+        max_tracked_buckets: int = 10_000,
+    ) -> None:
         super().__init__(app)
         self.default_limit = default_limit
         self.auth_limit = auth_limit
         self.window_seconds = window_seconds
+        self.max_tracked_buckets = max_tracked_buckets
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._requests_since_prune = 0
+
+    def _prune_stale_buckets(self, cutoff: float) -> None:
+        stale_keys = [
+            key for key, dq in self._hits.items()
+            if not dq or dq[-1] < cutoff
+        ]
+        for key in stale_keys:
+            self._hits.pop(key, None)
 
     async def dispatch(self, request: Request, call_next) -> Response:
         client_ip = request.client.host if request.client else "unknown"
@@ -26,6 +43,12 @@ class SlidingWindowRateLimiter(BaseHTTPMiddleware):
 
         now = time.monotonic()
         cutoff = now - self.window_seconds
+
+        self._requests_since_prune += 1
+        if self._requests_since_prune >= 500 or len(self._hits) > self.max_tracked_buckets:
+            self._prune_stale_buckets(cutoff)
+            self._requests_since_prune = 0
+
         hits = self._hits[bucket_key]
         while hits and hits[0] < cutoff:
             hits.popleft()

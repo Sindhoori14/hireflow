@@ -1,13 +1,33 @@
+import { Suspense, lazy } from 'react';
 import { Routes, Route, Link } from 'react-router-dom';
 import { Briefcase, Sparkles, ShieldCheck } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { JobsPage } from './pages/JobsPage';
-import { JobDetailPage } from './pages/JobDetailPage';
-import { MyApplicationsPage } from './pages/MyApplicationsPage';
-import { PipelineBoardPage } from './pages/PipelineBoardPage';
-import { AnalyticsDashboardPage } from './pages/AnalyticsDashboardPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
-import { DashboardPage } from './pages/DashboardPage';
+
+const JobDetailPage = lazy(() =>
+  import('./pages/JobDetailPage').then((m) => ({ default: m.JobDetailPage })),
+);
+const MyApplicationsPage = lazy(() =>
+  import('./pages/MyApplicationsPage').then((m) => ({ default: m.MyApplicationsPage })),
+);
+const PipelineBoardPage = lazy(() =>
+  import('./pages/PipelineBoardPage').then((m) => ({ default: m.PipelineBoardPage })),
+);
+const AnalyticsDashboardPage = lazy(() =>
+  import('./pages/AnalyticsDashboardPage').then((m) => ({ default: m.AnalyticsDashboardPage })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+
+function PageFallback() {
+  return (
+    <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" role="status">
+      <span className="sr-only">Loading page...</span>
+    </div>
+  );
+}
 
 function LandingPage() {
   return (
@@ -56,19 +76,21 @@ function LandingPage() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/jobs" element={<JobsPage />} />
-        <Route path="/jobs/:jobId" element={<JobDetailPage />} />
-        <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
-        <Route path="/applications" element={<MyApplicationsPage />} />
-        <Route path="/analytics" element={<AnalyticsDashboardPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="*" element={<LandingPage />} />
-      </Route>
-    </Routes>
+    <Suspense fallback={<PageFallback />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+          <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
+          <Route path="/applications" element={<MyApplicationsPage />} />
+          <Route path="/analytics" element={<AnalyticsDashboardPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="*" element={<LandingPage />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }
