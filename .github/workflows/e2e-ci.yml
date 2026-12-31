@@ -51,7 +51,7 @@ jobs:
           alembic upgrade head
           nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/backend-e2e.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:8000/health > /dev/null; then
+            if curl -sf http://127.0.0.1:8000/api/v1/health > /dev/null; then
               echo "Backend ready"
               exit 0
             fi
