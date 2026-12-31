@@ -10,6 +10,7 @@ from app.core.errors import ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import Application, AuditLog, Interview, Job, Organization, OrganizationMembership, User
 from app.schemas.organization import OrganizationCreate, OrganizationResponse, OrganizationUpdate
+from app.services.audit import record_audit_event
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -87,8 +88,19 @@ def update_organization(
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise NotFoundError("Organization")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    for field, value in updates.items():
         setattr(org, field, value)
+    if updates:
+        record_audit_event(
+            db,
+            action="organization.updated",
+            resource_type="organization",
+            resource_id=org.id,
+            organization_id=org.id,
+            actor_id=current_user.id,
+            details={"fields": sorted(updates.keys())},
+        )
     db.commit()
     db.refresh(org)
     return org

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, verify_org_membership
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.core.security import generate_secure_token, hash_token
 from app.db.session import get_db
 from app.models import Invitation, OrganizationMembership, User
@@ -41,10 +41,28 @@ def invite_member(
     if membership.role != "admin":
         raise ForbiddenError("Only organization admins can invite members")
 
+    normalized_email = payload.email.lower()
+    now = datetime.now(timezone.utc)
+    existing_inv = (
+        db.query(Invitation)
+        .filter(
+            Invitation.organization_id == org_id,
+            Invitation.email == normalized_email,
+            Invitation.expires_at > now,
+        )
+        .first()
+    )
+    if existing_inv:
+        raise AppError(
+            "An active invitation already exists for this email",
+            code="duplicate_invitation",
+            status_code=409,
+        )
+
     raw_token = generate_secure_token(32)
     invitation = Invitation(
         organization_id=org_id,
-        email=payload.email.lower(),
+        email=normalized_email,
         role=payload.role,
         token_hash=hash_token(raw_token),
         invited_by_id=current_user.id,

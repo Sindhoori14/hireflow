@@ -94,6 +94,29 @@ def test_membership_invitations_and_self_escalation_guards(client: TestClient) -
     assert inv.status_code == 201
     inv_id = inv.json()["id"]
 
+    # Duplicate active invitation is rejected with 409
+    dup_inv = client.post(
+        f"/api/v1/organizations/{org['id']}/invitations",
+        json={"email": "NEWREC@example.com", "role": "recruiter"},
+        headers=admin,
+    )
+    assert dup_inv.status_code == 409
+
+    # Updating organization settings emits an audit event
+    upd_org = client.patch(
+        f"/api/v1/organizations/{org['id']}",
+        json={"description": "Updated description", "retention_days": 180},
+        headers=admin,
+    )
+    assert upd_org.status_code == 200
+    logs = client.get(
+        f"/api/v1/organizations/{org['id']}/audit-logs",
+        params={"action": "organization.updated"},
+        headers=admin,
+    )
+    assert logs.status_code == 200
+    assert len(logs.json()) == 1
+
     listed = client.get(f"/api/v1/organizations/{org['id']}/invitations", headers=admin)
     assert listed.status_code == 200
     assert listed.json()[0]["email"] == "newrec@example.com"
