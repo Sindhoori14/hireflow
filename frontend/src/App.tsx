@@ -20,6 +20,12 @@ const AnalyticsDashboardPage = lazy(() =>
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const InterviewsPage = lazy(() =>
+  import('./pages/InterviewsPage').then((m) => ({ default: m.InterviewsPage })),
+);
 
 function PageFallback() {
   return (
@@ -84,6 +90,8 @@ export default function App() {
           <Route path="/jobs/:jobId" element={<JobDetailPage />} />
           <Route path="/jobs/:jobId/pipeline" element={<PipelineBoardPage />} />
           <Route path="/applications" element={<MyApplicationsPage />} />
+          <Route path="/interviews" element={<InterviewsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/analytics" element={<AnalyticsDashboardPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

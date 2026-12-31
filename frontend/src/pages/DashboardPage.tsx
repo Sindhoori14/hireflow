@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { apiFetch, type AuthUser } from '../lib/api';
+import { apiFetch, type ApplicationItem, type AuthUser } from '../lib/api';
 
 interface DashboardMetrics {
   open_jobs: number;
@@ -10,15 +10,53 @@ interface DashboardMetrics {
   hires: number;
 }
 
+interface ProfileCompletion {
+  completion_percent: number;
+  completed_count: number;
+  total_checks: number;
+  missing_fields: string[];
+}
+
 export function DashboardPage() {
   const rawUser = localStorage.getItem('hireflow_user');
-  const user: AuthUser | null = rawUser ? JSON.parse(rawUser) : null;
+  let user: AuthUser | null = null;
+  try {
+    user = rawUser ? (JSON.parse(rawUser) as AuthUser) : null;
+  } catch {
+    user = null;
+  }
 
-  const isStaff = user && user.role !== 'candidate';
+  const isStaff = Boolean(user && user.role !== 'candidate');
+  const isCandidate = Boolean(user && user.role === 'candidate');
+
   const metrics = useQuery({
     queryKey: ['dashboard-metrics'],
     queryFn: () => apiFetch<DashboardMetrics>('/analytics/dashboard'),
-    enabled: Boolean(isStaff),
+    enabled: isStaff,
+  });
+
+  const completion = useQuery({
+    queryKey: ['profile-completion'],
+    queryFn: () => apiFetch<ProfileCompletion>('/candidates/me/completion'),
+    enabled: isCandidate,
+  });
+
+  const myApps = useQuery({
+    queryKey: ['my-applications'],
+    queryFn: () => apiFetch<ApplicationItem[]>('/applications/mine'),
+    enabled: isCandidate,
+  });
+
+  const myInterviews = useQuery({
+    queryKey: ['my-interviews'],
+    queryFn: () => apiFetch<unknown[]>('/interviews/mine'),
+    enabled: Boolean(user),
+  });
+
+  const unreadNotes = useQuery({
+    queryKey: ['notifications', true],
+    queryFn: () => apiFetch<unknown[]>('/notifications?unread_only=true'),
+    enabled: Boolean(user),
   });
 
   if (!user) {
@@ -34,7 +72,7 @@ export function DashboardPage() {
       <h1 id="dash-heading" className="text-2xl font-bold text-slate-900">
         Welcome, {user.full_name}
       </h1>
-      <p className="mt-1 text-sm text-slate-600 capitalize">Role: {user.role.replace('_', ' ')}</p>
+      <p className="mt-1 text-sm capitalize text-slate-600">Role: {user.role.replace('_', ' ')}</p>
 
       {isStaff && metrics.data && (
         <>
@@ -60,24 +98,69 @@ export function DashboardPage() {
               Open Analytics Dashboard
             </Link>
             <Link
-              to="/jobs"
+              to="/interviews"
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Browse Jobs
+              Interviews ({myInterviews.data?.length ?? 0})
+            </Link>
+            <Link
+              to="/notifications"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Notifications ({unreadNotes.data?.length ?? 0} unread)
             </Link>
           </div>
         </>
       )}
 
-      {!isStaff && (
-        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
-          Browse published jobs, upload your PDF/DOCX resume, review parsed skills, and track application progress.
-          <div className="mt-4 flex flex-wrap gap-3">
+      {isCandidate && (
+        <>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-xs font-medium text-slate-500">Applications</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{myApps.data?.length ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-xs font-medium text-slate-500">Interviews</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{myInterviews.data?.length ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-xs font-medium text-slate-500">Unread Alerts</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{unreadNotes.data?.length ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-xs font-medium text-slate-500">Profile Complete</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">
+                {completion.data ? `${completion.data.completion_percent}%` : '—'}
+              </div>
+            </div>
+          </div>
+
+          {completion.data && completion.data.missing_fields.length > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+              Complete your profile by adding:{' '}
+              <strong>{completion.data.missing_fields.join(', ')}</strong>.
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-3">
             <Link
               to="/applications"
               className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
             >
               View My Applications
+            </Link>
+            <Link
+              to="/interviews"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              My Interviews
+            </Link>
+            <Link
+              to="/notifications"
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Notifications
             </Link>
             <Link
               to="/jobs"
@@ -86,7 +169,7 @@ export function DashboardPage() {
               Browse Open Roles
             </Link>
           </div>
-        </div>
+        </>
       )}
     </section>
   );

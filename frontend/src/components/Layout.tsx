@@ -54,6 +54,8 @@ export function Layout() {
                 ) : (
                   <Link to="/applications" className="hover:text-slate-900">Applications</Link>
                 )}
+                <Link to="/interviews" className="hover:text-slate-900">Interviews</Link>
+                <Link to="/notifications" className="hover:text-slate-900">Notifications</Link>
                 <button
                   type="button"
                   onClick={handleLogout}
