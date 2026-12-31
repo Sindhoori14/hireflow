@@ -27,6 +27,8 @@ from app.schemas.pipeline import (
     InterviewerAssignRequest,
 )
 from app.services.application_lifecycle import transition_application_status
+from app.services.audit import record_audit_event
+from app.services.notification_service import create_notification_once
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 
@@ -130,6 +132,22 @@ def schedule_interview(
             changed_by_id=current_user.id,
             reason=f"Interview scheduled: {interview.title}",
         )
+    _notify_candidate_for_interview(
+        db,
+        interview,
+        event_type="interview_scheduled",
+        title=f"Interview scheduled: {interview.title}",
+        message=f"Scheduled for {interview.scheduled_at.isoformat()} ({interview.duration_minutes} mins).",
+    )
+    record_audit_event(
+        db,
+        action="interview.scheduled",
+        resource_type="interview",
+        resource_id=interview.id,
+        organization_id=interview.organization_id,
+        actor_id=current_user.id,
+        details={"interview_type": interview.interview_type},
+    )
     db.commit()
     db.refresh(interview)
     return interview
@@ -187,6 +205,12 @@ def update_interview(
             code="invalid_interview_state",
             status_code=409,
         )
+    if interview.status == "cancelled" and payload.status is not None and payload.status != "cancelled":
+        raise AppError(
+            "Cannot transition a cancelled interview to another status",
+            code="invalid_interview_state",
+            status_code=409,
+        )
 
     new_time = payload.scheduled_at or interview.scheduled_at
     new_duration = payload.duration_minutes or interview.duration_minutes
@@ -220,9 +244,110 @@ def update_interview(
     if payload.status is not None:
         interview.status = payload.status
 
+    if payload.status == "cancelled":
+        _notify_candidate_for_interview(
+            db,
+            interview,
+            event_type="interview_cancelled",
+            title=f"Interview cancelled: {interview.title}",
+            message="Your scheduled interview has been cancelled.",
+        )
+        record_audit_event(
+            db,
+            action="interview.cancelled",
+            resource_type="interview",
+            resource_id=interview.id,
+            organization_id=interview.organization_id,
+            actor_id=current_user.id,
+        )
+    elif payload.status == "completed":
+        record_audit_event(
+            db,
+            action="interview.completed",
+            resource_type="interview",
+            resource_id=interview.id,
+            organization_id=interview.organization_id,
+            actor_id=current_user.id,
+        )
+    elif payload.scheduled_at is not None:
+        _notify_candidate_for_interview(
+            db,
+            interview,
+            event_type="interview_rescheduled",
+            title=f"Interview rescheduled: {interview.title}",
+            message=f"New schedule: {interview.scheduled_at.isoformat()}.",
+        )
+        record_audit_event(
+            db,
+            action="interview.rescheduled",
+            resource_type="interview",
+            resource_id=interview.id,
+            organization_id=interview.organization_id,
+            actor_id=current_user.id,
+        )
+
     db.commit()
     db.refresh(interview)
     return interview
+
+
+def _notify_candidate_for_interview(
+    db: Session,
+    interview: Interview,
+    *,
+    event_type: str,
+    title: str,
+    message: str,
+) -> None:
+    app_record = db.query(Application).filter(Application.id == interview.application_id).first()
+    if not app_record:
+        return
+    profile = db.query(CandidateProfile).filter(CandidateProfile.id == app_record.candidate_profile_id).first()
+    if not profile:
+        return
+    create_notification_once(
+        db,
+        user_id=profile.user_id,
+        organization_id=interview.organization_id,
+        event_type=event_type,
+        title=title,
+        message=message,
+    )
+
+
+@router.get("/{interview_id}", response_model=InterviewResponse)
+def get_interview(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Interview:
+    """Retrieve a single interview record with candidate-ownership or org-membership checks."""
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise NotFoundError("Interview")
+    if current_user.role == "candidate":
+        app_record = db.query(Application).filter(Application.id == interview.application_id).first()
+        profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == current_user.id).first()
+        if not app_record or not profile or app_record.candidate_profile_id != profile.id:
+            raise ForbiddenError("Not authorized to view this interview")
+    else:
+        verify_org_membership(interview.organization_id, current_user, db)
+    return interview
+
+
+@router.post("/{interview_id}/complete", response_model=InterviewResponse)
+def complete_interview(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Interview:
+    """Mark a scheduled interview as completed."""
+    return update_interview(
+        interview_id,
+        InterviewUpdate(status="completed"),
+        current_user=current_user,
+        db=db,
+    )
 
 
 @router.post("/{interview_id}/cancel", response_model=InterviewResponse)
@@ -290,6 +415,12 @@ def submit_interview_feedback(
     if not interview:
         raise NotFoundError("Interview")
     verify_org_membership(interview.organization_id, current_user, db)
+    if interview.status == "cancelled":
+        raise AppError(
+            "Cannot submit feedback for a cancelled interview",
+            code="invalid_interview_state",
+            status_code=409,
+        )
 
     existing = (
         db.query(InterviewFeedback)

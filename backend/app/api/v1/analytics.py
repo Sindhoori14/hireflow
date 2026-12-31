@@ -2,9 +2,10 @@
 
 import csv
 import io
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -41,6 +42,59 @@ def get_recruiter_dashboard(
         "shortlisted": db.query(Application).filter(Application.organization_id == org_id, Application.status == "shortlisted").count(),
         "scheduled_interviews": db.query(Interview).filter(Interview.organization_id == org_id, Interview.status == "scheduled").count(),
         "hires": db.query(Application).filter(Application.organization_id == org_id, Application.status == "hired").count(),
+    }
+
+
+@router.get("/summary")
+def get_analytics_summary(
+    from_date: datetime | None = Query(default=None),
+    to_date: datetime | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return aggregated recruitment KPIs and conversion rates with optional date-range filters."""
+    if current_user.role not in {"admin", "recruiter", "hiring_manager"}:
+        raise ForbiddenError("Staff access required")
+    org_id = get_primary_org_id(current_user, db)
+    if not org_id:
+        return {
+            "total_jobs": 0,
+            "open_jobs": 0,
+            "closed_jobs": 0,
+            "total_applications": 0,
+            "interviewed_applications": 0,
+            "hired_applications": 0,
+            "interview_conversion_rate": 0.0,
+            "hiring_conversion_rate": 0.0,
+        }
+
+    job_q = db.query(Job).filter(Job.organization_id == org_id)
+    app_q = db.query(Application).filter(Application.organization_id == org_id)
+    if from_date is not None:
+        if from_date.tzinfo is None:
+            from_date = from_date.replace(tzinfo=timezone.utc)
+        app_q = app_q.filter(Application.created_at >= from_date)
+    if to_date is not None:
+        if to_date.tzinfo is None:
+            to_date = to_date.replace(tzinfo=timezone.utc)
+        app_q = app_q.filter(Application.created_at <= to_date)
+
+    total_jobs = job_q.count()
+    open_jobs = job_q.filter(Job.status == "published").count()
+    closed_jobs = job_q.filter(Job.status == "closed").count()
+
+    total_apps = app_q.count()
+    interviewed = app_q.filter(Application.status.in_(["interview", "offer", "hired"])).count()
+    hired = app_q.filter(Application.status == "hired").count()
+    return {
+        "total_jobs": total_jobs,
+        "open_jobs": open_jobs,
+        "closed_jobs": closed_jobs,
+        "total_applications": total_apps,
+        "interviewed_applications": interviewed,
+        "hired_applications": hired,
+        "interview_conversion_rate": round((interviewed / total_apps) * 100, 1) if total_apps else 0.0,
+        "hiring_conversion_rate": round((hired / total_apps) * 100, 1) if total_apps else 0.0,
     }
 
 
