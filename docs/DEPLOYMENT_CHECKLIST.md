@@ -41,6 +41,15 @@
   - `S3_PREFIX=resumes`
 - Note: `STORAGE_BACKEND=local` is for local development/testing only; Render's default filesystem is ephemeral.
 
+### Migrating Existing Local Resumes to S3 (Idempotent)
+```bash
+cd backend
+# Preview transfers without uploading:
+python scripts/migrate_resumes_to_s3.py --dry-run
+# Upload missing objects and verify existence (never deletes local files):
+python scripts/migrate_resumes_to_s3.py --apply
+```
+
 ## 6. Post-Deploy Smoke Checks
 - `GET /api/v1/health` returns `200 OK` without exposing secret keys.
 - Register, login, refresh token, and logout across Vercel → Render domains (verify `HttpOnly`, `Secure`, `SameSite=None`, and `X-CSRF-Token`).
