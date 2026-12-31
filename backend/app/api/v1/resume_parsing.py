@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_user_org_ids
 from app.core.errors import ForbiddenError, NotFoundError
 from app.db.session import get_db
-from app.models import CandidateProfile, ParsedResume, Resume, User
+from app.models import Application, CandidateProfile, ParsedResume, Resume, User
 from app.services.parsing.pipeline import parse_resume_bytes
 from app.services.storage import get_storage
 
@@ -34,6 +34,20 @@ def _authorize_resume(resume_id: str, user: User, db: Session) -> Resume:
         profile = db.query(CandidateProfile).filter(CandidateProfile.id == resume.candidate_profile_id).first()
         if not profile or profile.user_id != user.id:
             raise ForbiddenError("Not authorized to access this resume")
+        return resume
+    org_ids = get_user_org_ids(user, db)
+    if not org_ids:
+        raise ForbiddenError("Not authorized to access this resume")
+    linked = (
+        db.query(Application.id)
+        .filter(
+            Application.candidate_profile_id == resume.candidate_profile_id,
+            Application.organization_id.in_(org_ids),
+        )
+        .first()
+    )
+    if not linked:
+        raise ForbiddenError("Not authorized to access this resume")
     return resume
 
 

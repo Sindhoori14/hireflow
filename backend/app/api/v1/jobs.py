@@ -12,6 +12,7 @@ from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import Job, JobSkill, Skill, User
 from app.schemas.job import JobCreate, JobListResponse, JobResponse, JobSkillInput, JobUpdate
+from app.services.job_service import _escape_like
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -211,9 +212,9 @@ def list_org_jobs(
     if not org_id:
         return JobListResponse(items=[], total=0, page=page, page_size=page_size, pages=1)
     query = db.query(Job).filter(Job.organization_id == org_id)
-    if q:
-        term = f"%{q.strip()}%"
-        query = query.filter(or_(Job.title.ilike(term), Job.description.ilike(term)))
+    if q and q.strip():
+        term = f"%{_escape_like(q.strip())}%"
+        query = query.filter(or_(Job.title.ilike(term, escape="\\"), Job.description.ilike(term, escape="\\")))
     if status_filter:
         query = query.filter(Job.status == status_filter)
     if category:
