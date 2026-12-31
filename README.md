@@ -65,6 +65,11 @@ npx vitest run
 npm run build
 ```
 
+## Production Deployment & Operations
+- **Production Docker Compose:** `docker compose -f docker-compose.prod.yml up -d --build` (requires `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `SECRET_KEY`, and `CORS_ORIGINS`; enforces health checks and non-exposed DB/Redis ports).
+- **Backup & Recovery:** See [Backup and Recovery](docs/BACKUP_AND_RECOVERY.md) for `pg_dump`/`pg_restore` and migration-safety procedures.
+- **CI/CD Verification:** GitHub Actions validates Backend tests + live `redis:7-alpine`, PostgreSQL 16 Alembic `upgrade -> downgrade -> upgrade`, and Frontend lint + Vitest + production build on every push to `main`.
+
 ## Documentation
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development Roadmap](DEVELOPMENT_ROADMAP.md)
