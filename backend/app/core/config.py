@@ -48,6 +48,12 @@ class Settings(BaseSettings):
 
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./storage/resumes"
+    s3_bucket: str = ""
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_prefix: str = "resumes"
     max_upload_size_mb: int = Field(default=10, ge=1, le=50)
 
     email_backend: Literal["console", "smtp"] = "console"
@@ -81,6 +87,8 @@ class Settings(BaseSettings):
                 raise ValueError("DEBUG must be False in production")
             if "*" in self.cors_origin_list:
                 raise ValueError("Wildcard CORS origin '*' is not permitted in production")
+            if self.storage_backend == "s3" and not self.s3_bucket.strip():
+                raise ValueError("S3_BUCKET must be configured when STORAGE_BACKEND=s3 in production")
         return self
 
     @property

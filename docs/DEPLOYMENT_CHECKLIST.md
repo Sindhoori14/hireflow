@@ -29,10 +29,17 @@
    - `VITE_API_BASE_URL=https://<render-service>.onrender.com/api/v1`
 4. Redeploy and update Render's `CORS_ORIGINS` / `FRONTEND_URL` if Vercel assigns a different domain.
 
-## 5. Resume Storage Limitation (Important)
-- Current `backend/app/services/storage.py` uses `LocalStorageBackend` (`settings.local_storage_path`).
-- On Render's ephemeral filesystem, uploaded files do **not** persist across restarts/redeploys.
-- Before handling real candidate resumes in production, attach a Render Persistent Disk or implement an S3-compatible / Cloudinary `StorageBackend`.
+## 5. Durable Resume Storage (S3-Compatible)
+- HireFlow supports `STORAGE_BACKEND=s3` via `S3StorageBackend` (AWS S3, Cloudflare R2, MinIO) in `backend/app/services/storage.py`.
+- Objects are kept **private** (no public ACLs) with safe prefix isolation and optional short-lived presigned URLs (`60s–3600s`).
+- Set these variables in production when using S3-compatible storage:
+  - `STORAGE_BACKEND=s3`
+  - `S3_BUCKET=<private-bucket-name>`
+  - `S3_REGION=us-east-1` (or `auto` for Cloudflare R2)
+  - `S3_ENDPOINT_URL=` (required for R2 / MinIO; leave blank for AWS S3)
+  - `S3_ACCESS_KEY_ID=` / `S3_SECRET_ACCESS_KEY=`
+  - `S3_PREFIX=resumes`
+- Note: `STORAGE_BACKEND=local` is for local development/testing only; Render's default filesystem is ephemeral.
 
 ## 6. Post-Deploy Smoke Checks
 - `GET /api/v1/health` returns `200 OK` without exposing secret keys.
