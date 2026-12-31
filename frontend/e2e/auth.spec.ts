@@ -22,8 +22,8 @@ test.describe('Authentication & RBAC flows', () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { name: new RegExp(`Welcome, ${fullName}`) })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Applications' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Matches' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Applications', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Matches', exact: true })).toBeVisible();
 
     // Session persists across reload
     await page.reload();
