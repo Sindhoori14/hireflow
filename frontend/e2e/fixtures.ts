@@ -4,7 +4,7 @@ export const API_BASE = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:8000/a
 
 export function uniqueEmail(prefix: string): string {
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
-  return `${prefix}-${stamp}@hireflow-e2e.local`;
+  return `${prefix}-${stamp}@example.com`;
 }
 
 export interface AuthSession {
