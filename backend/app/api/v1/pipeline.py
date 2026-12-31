@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, verify_org_membership
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.db.session import get_db
 from app.models import (
     Application,
@@ -19,10 +20,69 @@ from app.models import (
 )
 from app.schemas.pipeline import RejectRequest, ShortlistRequest
 from app.services.application_lifecycle import transition_application_status
+from app.services.audit import record_audit_event
 
 router = APIRouter(tags=["pipeline"])
 
 PIPELINE_STAGES = ["applied", "screening", "shortlisted", "interview", "offer", "hired", "rejected"]
+
+
+class BulkStatusRequest(BaseModel):
+    application_ids: list[str] = Field(min_length=1, max_length=100)
+    status: str = Field(min_length=2, max_length=50)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/applications/bulk-status")
+def bulk_update_application_status(
+    payload: BulkStatusRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Move multiple applications within the caller's organizations, reporting per-item outcomes."""
+    if current_user.role not in {"admin", "recruiter"}:
+        raise ForbiddenError("Only admins and recruiters can perform bulk status updates")
+
+    updated: list[str] = []
+    failed: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for app_id in payload.application_ids:
+        if app_id in seen:
+            continue
+        seen.add(app_id)
+        app_record = db.query(Application).filter(Application.id == app_id).first()
+        if not app_record:
+            failed.append({"application_id": app_id, "reason": "not_found"})
+            continue
+        try:
+            verify_org_membership(app_record.organization_id, current_user, db)
+        except ForbiddenError:
+            failed.append({"application_id": app_id, "reason": "forbidden"})
+            continue
+        try:
+            transition_application_status(
+                db,
+                app_record,
+                payload.status,
+                changed_by_id=current_user.id,
+                reason=payload.reason,
+                allow_noop=False,
+            )
+            record_audit_event(
+                db,
+                action="application.bulk_status_changed",
+                resource_type="application",
+                resource_id=app_record.id,
+                organization_id=app_record.organization_id,
+                actor_id=current_user.id,
+                details={"to_status": payload.status},
+            )
+            updated.append(app_id)
+        except AppError as exc:
+            failed.append({"application_id": app_id, "reason": exc.code})
+
+    db.commit()
+    return {"updated": updated, "failed": failed, "updated_count": len(updated), "failed_count": len(failed)}
 
 
 @router.post("/applications/{application_id}/shortlist")

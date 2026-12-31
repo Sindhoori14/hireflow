@@ -20,6 +20,8 @@ from app.services.application_lifecycle import (
     TERMINAL_STATUSES,
     transition_application_status,
 )
+from app.services.audit import record_audit_event
+from app.services.notification_service import create_notification_once
 
 router = APIRouter(prefix="/applications", tags=["applications"])
 
@@ -119,6 +121,25 @@ def update_application_status(
         reason=payload.reason,
         allow_noop=False,
     )
+    record_audit_event(
+        db,
+        action="application.status_changed",
+        resource_type="application",
+        resource_id=app_record.id,
+        organization_id=app_record.organization_id,
+        actor_id=current_user.id,
+        details={"to_status": payload.status},
+    )
+    profile = db.query(CandidateProfile).filter(CandidateProfile.id == app_record.candidate_profile_id).first()
+    if profile:
+        create_notification_once(
+            db,
+            user_id=profile.user_id,
+            organization_id=app_record.organization_id,
+            event_type="application_status",
+            title=f"Application updated: {payload.status}",
+            message=f"Your application status is now '{payload.status}'.",
+        )
     db.commit()
     db.refresh(app_record)
     return app_record

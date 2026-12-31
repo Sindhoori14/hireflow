@@ -50,3 +50,18 @@ def mark_notification_read(
     note.is_read = True
     db.commit()
     return {"id": note.id, "is_read": True}
+
+
+@router.post("/read-all")
+def mark_all_notifications_read(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """Mark all unread notifications for the authenticated user as read."""
+    updated = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id, Notification.is_read.is_(False))
+        .update({"is_read": True})
+    )
+    db.commit()
+    return {"updated": int(updated)}

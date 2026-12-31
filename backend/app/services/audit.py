@@ -7,7 +7,18 @@ from sqlalchemy.orm import Session
 from app.core.logging import request_id_ctx
 from app.models import AuditLog
 
-REDACTED_KEYS = {"password", "password_hash", "token", "refresh_token", "access_token", "secret"}
+REDACTED_KEYS = {
+    "password",
+    "password_hash",
+    "token",
+    "refresh_token",
+    "access_token",
+    "secret",
+    "csrf_token",
+    "authorization",
+    "api_key",
+    "cookie",
+}
 
 
 def _sanitize_details(details: dict[str, Any] | None) -> dict[str, Any]:
