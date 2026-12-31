@@ -23,14 +23,14 @@ def test_upload_security_helpers() -> None:
 def test_privacy_export_and_account_deletion(client: TestClient) -> None:
     client.post(
         "/api/v1/auth/register",
-        json={"email": "gdpr@hf.test", "full_name": "GDPR User", "password": "Password123", "role": "candidate"},
+        json={"email": "gdpr@hf.example.com", "full_name": "GDPR User", "password": "Password123", "role": "candidate"},
     )
-    login = client.post("/api/v1/auth/login", json={"email": "gdpr@hf.test", "password": "Password123"}).json()
+    login = client.post("/api/v1/auth/login", json={"email": "gdpr@hf.example.com", "password": "Password123"}).json()
     h = {"Authorization": f"Bearer {login['access_token']}"}
 
     export = client.get("/api/v1/privacy/my-data", headers=h)
     assert export.status_code == 200
-    assert export.json()["user"]["email"] == "gdpr@hf.test"
+    assert export.json()["user"]["email"] == "gdpr@hf.example.com"
 
     deleted = client.delete("/api/v1/privacy/my-account", headers=h)
     assert deleted.status_code == 200

@@ -28,9 +28,9 @@ def test_resume_validation_accepts_pdf_and_rejects_bad_files() -> None:
 def test_full_application_lifecycle_and_duplicate_guard(client: TestClient) -> None:
     client.post(
         "/api/v1/auth/register",
-        json={"email": "hr@hf.test", "full_name": "HR", "password": "Password123", "role": "recruiter", "organization_name": "HF Org"},
+        json={"email": "hr@hf.example.com", "full_name": "HR", "password": "Password123", "role": "recruiter", "organization_name": "HF Org"},
     )
-    hr_tok = client.post("/api/v1/auth/login", json={"email": "hr@hf.test", "password": "Password123"}).json()["access_token"]
+    hr_tok = client.post("/api/v1/auth/login", json={"email": "hr@hf.example.com", "password": "Password123"}).json()["access_token"]
     hr_h = {"Authorization": f"Bearer {hr_tok}"}
 
     job_id = client.post(
@@ -42,9 +42,9 @@ def test_full_application_lifecycle_and_duplicate_guard(client: TestClient) -> N
 
     client.post(
         "/api/v1/auth/register",
-        json={"email": "cand@hf.test", "full_name": "Jane Doe", "password": "Password123", "role": "candidate"},
+        json={"email": "cand@hf.example.com", "full_name": "Jane Doe", "password": "Password123", "role": "candidate"},
     )
-    cand_tok = client.post("/api/v1/auth/login", json={"email": "cand@hf.test", "password": "Password123"}).json()["access_token"]
+    cand_tok = client.post("/api/v1/auth/login", json={"email": "cand@hf.example.com", "password": "Password123"}).json()["access_token"]
     cand_h = {"Authorization": f"Bearer {cand_tok}"}
 
     app_resp = client.post("/api/v1/applications", headers=cand_h, json={"job_id": job_id, "cover_letter": "Excited to apply!"})

@@ -13,7 +13,7 @@ def _auth_header(client: TestClient, email: str, org: str) -> dict[str, str]:
 
 
 def test_job_lifecycle_and_public_visibility(client: TestClient) -> None:
-    headers = _auth_header(client, "rec@acme.test", "Acme Hiring")
+    headers = _auth_header(client, "rec@acme.example.com", "Acme Hiring")
     create = client.post(
         "/api/v1/jobs",
         headers=headers,
@@ -54,8 +54,8 @@ def test_job_lifecycle_and_public_visibility(client: TestClient) -> None:
 
 
 def test_cross_tenant_job_modification_blocked(client: TestClient) -> None:
-    h_a = _auth_header(client, "rec_a@org.test", "Org A")
-    h_b = _auth_header(client, "rec_b@org.test", "Org B")
+    h_a = _auth_header(client, "rec_a@org.example.com", "Org A")
+    h_b = _auth_header(client, "rec_b@org.example.com", "Org B")
     job_id = client.post(
         "/api/v1/jobs",
         headers=h_a,

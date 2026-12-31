@@ -20,9 +20,9 @@ def test_console_email_service() -> None:
 def test_analytics_and_csv_export(client: TestClient) -> None:
     client.post(
         "/api/v1/auth/register",
-        json={"email": "an@hf.test", "full_name": "Admin", "password": "Password123", "role": "admin", "organization_name": "AnalyticsCorp"},
+        json={"email": "an@hf.example.com", "full_name": "Admin", "password": "Password123", "role": "admin", "organization_name": "AnalyticsCorp"},
     )
-    h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'an@hf.test', 'password': 'Password123'}).json()['access_token']}"}
+    h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'an@hf.example.com', 'password': 'Password123'}).json()['access_token']}"}
 
     dash = client.get("/api/v1/analytics/dashboard", headers=h)
     assert dash.status_code == 200

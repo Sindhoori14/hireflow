@@ -7,17 +7,17 @@ from fastapi.testclient import TestClient
 def test_pipeline_and_interview_scorecard_flow(client: TestClient) -> None:
     client.post(
         "/api/v1/auth/register",
-        json={"email": "rec_p@hf.test", "full_name": "Rec", "password": "Password123", "role": "recruiter", "organization_name": "PipeCorp"},
+        json={"email": "rec_p@hf.example.com", "full_name": "Rec", "password": "Password123", "role": "recruiter", "organization_name": "PipeCorp"},
     )
-    rec_h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'rec_p@hf.test', 'password': 'Password123'}).json()['access_token']}"}
+    rec_h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'rec_p@hf.example.com', 'password': 'Password123'}).json()['access_token']}"}
     job_id = client.post("/api/v1/jobs", headers=rec_h, json={"title": "SRE", "description": "Own Kubernetes production reliability."}).json()["id"]
     client.post(f"/api/v1/jobs/{job_id}/publish", headers=rec_h)
 
     client.post(
         "/api/v1/auth/register",
-        json={"email": "cand_p@hf.test", "full_name": "Cand", "password": "Password123", "role": "candidate"},
+        json={"email": "cand_p@hf.example.com", "full_name": "Cand", "password": "Password123", "role": "candidate"},
     )
-    cand_h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'cand_p@hf.test', 'password': 'Password123'}).json()['access_token']}"}
+    cand_h = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'email': 'cand_p@hf.example.com', 'password': 'Password123'}).json()['access_token']}"}
     app_id = client.post("/api/v1/applications", headers=cand_h, json={"job_id": job_id}).json()["id"]
 
     # Shortlist

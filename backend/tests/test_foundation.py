@@ -33,8 +33,8 @@ def test_404_error_envelope(client: TestClient) -> None:
 
 def test_matching_weights_normalize() -> None:
     s = Settings(
-        match_weight_semantic=2,
-        match_weight_required_skills=2,
+        match_weight_semantic=0.8,
+        match_weight_required_skills=0.8,
         match_weight_preferred_skills=0,
         match_weight_experience=0,
     )
